@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Cv;
 use App\Models\CvView;
+use App\Models\Modele;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 
@@ -20,14 +21,15 @@ class PdfController extends Controller
             'user_agent' => $request->header('User-Agent'),
         ]);
 
-        $template = $request->get('template', 'classic');
-        $view = 'cv.templates.' . $template;
+        // Par défaut, le modèle choisi pour ce CV ; ?template= permet de voir un autre modèle.
+        $template = (string) $request->query('template', $cv->template ?: 'classic');
 
-        if (!view()->exists($view)) {
-            abort(404, "Template not found");
+        if (! in_array($template, Modele::availableViews(Modele::TYPE_CV), true)) {
+            abort(404, "Ce modèle n'existe pas.");
         }
 
-        $pdf = Pdf::loadView($view, ['cv' => $cv]);
+        $pdf = Pdf::loadView(Modele::viewNameFor(Modele::TYPE_CV, $template), ['cv' => $cv]);
+
         return $pdf->stream('cv.pdf');
     }
 }

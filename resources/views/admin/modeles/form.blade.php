@@ -1,0 +1,79 @@
+@extends('layouts.app')
+
+@section('title', $modele->exists ? 'Modifier le modèle' : 'Ajouter un modèle')
+
+@push('head')
+    <script src="https://unpkg.com/alpinejs@3" defer></script>
+@endpush
+
+@section('content')
+    <header class="mb-6">
+        <h1 class="text-3xl font-bold text-gray-800">{{ $modele->exists ? 'Modifier le modèle « '.$modele->nom.' »' : 'Ajouter un modèle' }}</h1>
+    </header>
+
+    @include('partials.errors')
+
+    <form method="POST" enctype="multipart/form-data"
+          action="{{ $modele->exists ? route('admin.modeles.update', $modele) : route('admin.modeles.store') }}"
+          class="max-w-2xl bg-white rounded-lg shadow-lg p-6 space-y-4"
+          x-data="{ type: @js(old('type_document', $modele->type_document)), vues: @js($vues) }">
+        @csrf
+        @if ($modele->exists)
+            @method('PUT')
+        @endif
+
+        <div>
+            <label for="nom" class="block font-bold mb-1">Nom affiché aux clients</label>
+            <input id="nom" name="nom" type="text" value="{{ old('nom', $modele->nom) }}" required class="w-full px-3 py-2 border rounded-lg">
+        </div>
+
+        <div>
+            <label for="type_document" class="block font-bold mb-1">Type de document</label>
+            <select id="type_document" name="type_document" x-model="type" class="w-full px-3 py-2 border rounded-lg">
+                @foreach ($types as $key => $label)
+                    <option value="{{ $key }}">{{ $label }}</option>
+                @endforeach
+            </select>
+        </div>
+
+        <div>
+            <label for="vue" class="block font-bold mb-1">Mise en page</label>
+            <select id="vue" name="vue" class="w-full px-3 py-2 border rounded-lg">
+                <template x-for="vue in (vues[type] || [])" :key="vue">
+                    <option :value="vue" x-text="vue" :selected="vue === @js(old('vue', $modele->vue))"></option>
+                </template>
+            </select>
+            <p class="mt-1 text-sm text-gray-600">Plusieurs modèles peuvent partager la même mise en page avec un autre nom ou un autre aperçu. Une mise en page vraiment nouvelle demande un fichier de plus dans le code ; elle apparaît alors ici d'elle-même.</p>
+        </div>
+
+        <div>
+            <label for="description" class="block font-bold mb-1">Description</label>
+            <textarea id="description" name="description" rows="3" class="w-full px-3 py-2 border rounded-lg">{{ old('description', $modele->description) }}</textarea>
+        </div>
+
+        <div>
+            <label for="apercu" class="block font-bold mb-1">Image d'aperçu</label>
+            @if ($modele->apercuUrl())
+                <img src="{{ $modele->apercuUrl() }}" alt="" class="w-32 border rounded mb-2">
+            @endif
+            <input id="apercu" name="apercu" type="file" accept="image/png,image/jpeg,image/webp" class="w-full">
+            <p class="mt-1 text-sm text-gray-600">PNG, JPG ou WebP, 2 Mo au plus. Une image en hauteur (format page) rend le mieux.</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+            <div>
+                <label for="ordre" class="block font-bold mb-1">Ordre dans la galerie</label>
+                <input id="ordre" name="ordre" type="number" min="0" value="{{ old('ordre', $modele->ordre) }}" class="w-full px-3 py-2 border rounded-lg">
+            </div>
+            <label class="flex items-center gap-2 font-bold mt-6">
+                <input type="hidden" name="actif" value="0">
+                <input type="checkbox" name="actif" value="1" @checked(old('actif', $modele->actif))> Actif (proposé aux clients)
+            </label>
+        </div>
+
+        <div class="flex gap-3 pt-2">
+            <button type="submit" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg">Enregistrer</button>
+            <a href="{{ route('admin.modeles.index') }}" class="py-2 px-6 text-gray-700 hover:underline">Annuler</a>
+        </div>
+    </form>
+@endsection

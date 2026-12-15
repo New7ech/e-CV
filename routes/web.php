@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ModeleController as AdminModeleController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
@@ -8,13 +9,21 @@ use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\CvController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DemandeController;
+use App\Http\Controllers\FicheController;
 use App\Http\Controllers\LetterController;
+use App\Http\Controllers\ModeleController;
 use App\Http\Controllers\PdfController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return view('welcome');
+    return view('welcome', [
+        'modeles' => \App\Models\Modele::actifs()->ofType(\App\Models\Modele::TYPE_CV)->ordered()->get(),
+    ]);
 });
+
+// Galerie des modèles, visible sans compte
+Route::get('/modeles', [ModeleController::class, 'index'])->name('modeles.index');
 
 // Comptes : inscription, connexion, mot de passe oublié
 Route::middleware('guest')->group(function () {
@@ -34,12 +43,28 @@ Route::middleware('auth')->group(function () {
     // Tableau de bord : « Mes documents » pour le client, liste des clients pour le secrétariat
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
+    // Ma fiche (client) : état civil, contacts, parcours
+    Route::get('/fiche', [FicheController::class, 'editOwn'])->name('fiche.edit');
+    Route::put('/fiche', [FicheController::class, 'updateOwn'])->name('fiche.update');
+
+    // Demandes : choix du type et du modèle, qui rédige, état
+    Route::get('/demandes', [DemandeController::class, 'index'])->name('demandes.index');
+    Route::get('/demandes/nouvelle', [DemandeController::class, 'create'])->name('demandes.create');
+    Route::post('/demandes', [DemandeController::class, 'store'])->name('demandes.store');
+    Route::get('/demandes/{demande}', [DemandeController::class, 'show'])->name('demandes.show');
+    Route::post('/demandes/{demande}/etat', [DemandeController::class, 'updateStatus'])->name('demandes.status');
+
     Route::get('/cv/create/{template?}', [CvController::class, 'create'])->name('cv.create');
     Route::post('/cv', [CvController::class, 'store'])->name('cv.store');
+    Route::get('/cv/{cv}/modifier', [CvController::class, 'edit'])->name('cv.edit');
+    Route::put('/cv/{cv}', [CvController::class, 'update'])->name('cv.update');
     Route::get('/cv/{cv}/pdf', [PdfController::class, 'generate'])->name('cv.pdf');
 
     Route::get('/letter/create', [LetterController::class, 'create'])->name('letter.create');
     Route::post('/letter', [LetterController::class, 'store'])->name('letter.store');
+    Route::get('/letter/{lettre}/modifier', [LetterController::class, 'edit'])->name('letter.edit');
+    Route::put('/letter/{lettre}', [LetterController::class, 'update'])->name('letter.update');
+    Route::get('/letter/{lettre}/pdf', [LetterController::class, 'pdf'])->name('letter.pdf');
 
     // Secrétariat et administrateur
     Route::middleware('role:secretariat,admin')->group(function () {
@@ -48,6 +73,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/clients', [ClientController::class, 'store'])->name('clients.store');
         Route::get('/clients/{client}', [ClientController::class, 'show'])->name('clients.show');
         Route::post('/clients/{client}/rattacher', [ClientController::class, 'attach'])->name('clients.attach');
+        Route::get('/clients/{client}/fiche', [FicheController::class, 'edit'])->name('clients.fiche.edit');
+        Route::put('/clients/{client}/fiche', [FicheController::class, 'update'])->name('clients.fiche.update');
     });
 
     // Administrateur seulement
@@ -55,5 +82,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/secretariat', [StaffController::class, 'index'])->name('staff.index');
         Route::post('/secretariat', [StaffController::class, 'store'])->name('staff.store');
         Route::delete('/secretariat/{user}', [StaffController::class, 'destroy'])->name('staff.destroy');
+
+        Route::get('/modeles', [AdminModeleController::class, 'index'])->name('modeles.index');
+        Route::get('/modeles/nouveau', [AdminModeleController::class, 'create'])->name('modeles.create');
+        Route::post('/modeles', [AdminModeleController::class, 'store'])->name('modeles.store');
+        Route::get('/modeles/{modele}/modifier', [AdminModeleController::class, 'edit'])->name('modeles.edit');
+        Route::put('/modeles/{modele}', [AdminModeleController::class, 'update'])->name('modeles.update');
+        Route::delete('/modeles/{modele}', [AdminModeleController::class, 'destroy'])->name('modeles.destroy');
     });
 });
