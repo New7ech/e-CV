@@ -3,13 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cv;
+use App\Models\CvView;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 
 class PdfController extends Controller
 {
-use App\Models\CvView;
-
     public function generate(Request $request, Cv $cv)
     {
         // Track the view

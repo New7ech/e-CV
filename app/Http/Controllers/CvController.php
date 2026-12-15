@@ -55,24 +55,30 @@ class CvController extends Controller
 
         $cv = Cv::create($validatedData);
 
-        if (isset($validatedData['experiences'])) {
-            foreach ($validatedData['experiences'] as $experience) {
-                $cv->experiences()->create($experience);
-            }
+        // Le formulaire envoie toujours un premier bloc, même laissé vide :
+        // on n'enregistre que les lignes où au moins un champ est rempli.
+        foreach ($this->filledRows($validatedData['experiences'] ?? []) as $experience) {
+            $cv->experiences()->create($experience);
         }
 
-        if (isset($validatedData['educations'])) {
-            foreach ($validatedData['educations'] as $education) {
-                $cv->educations()->create($education);
-            }
+        foreach ($this->filledRows($validatedData['educations'] ?? []) as $education) {
+            $cv->educations()->create($education);
         }
 
-        if (isset($validatedData['skills'])) {
-            foreach ($validatedData['skills'] as $skill) {
-                $cv->skills()->create($skill);
-            }
+        foreach ($this->filledRows($validatedData['skills'] ?? []) as $skill) {
+            $cv->skills()->create($skill);
         }
 
         return redirect()->route('cv.pdf', ['cv' => $cv, 'template' => $validatedData['template']]);
+    }
+
+    /**
+     * Garde seulement les lignes qui ont au moins une valeur non vide.
+     */
+    private function filledRows(array $rows): array
+    {
+        return array_values(array_filter($rows, function ($row) {
+            return is_array($row) && collect($row)->contains(fn ($value) => filled($value));
+        }));
     }
 }
