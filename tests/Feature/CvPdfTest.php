@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Cv;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -17,6 +18,8 @@ class CvPdfTest extends TestCase
      */
     public function test_cv_minimal_avec_blocs_vides_produit_un_pdf(): void
     {
+        $this->actingAs(User::factory()->client()->create());
+
         $response = $this->post('/cv', [
             'prenom' => 'Awa',
             'nom' => 'Ouédraogo',
@@ -44,6 +47,8 @@ class CvPdfTest extends TestCase
 
     public function test_cv_complet_produit_un_pdf_pour_chaque_modele(): void
     {
+        $this->actingAs(User::factory()->client()->create());
+
         $this->post('/cv', [
             'prenom' => 'Awa',
             'nom' => 'Ouédraogo',

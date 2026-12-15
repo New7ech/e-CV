@@ -14,6 +14,7 @@
         <script src="https://cdn.tailwindcss.com"></script>
     </head>
     <body class="bg-gray-100">
+        @include('layouts.nav')
         <div class="container mx-auto px-4">
             <header class="py-12 text-center">
                 <h1 class="text-4xl font-bold text-gray-800">Créez un CV professionnel en quelques minutes</h1>

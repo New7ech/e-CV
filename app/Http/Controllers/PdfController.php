@@ -11,6 +11,8 @@ class PdfController extends Controller
 {
     public function generate(Request $request, Cv $cv)
     {
+        $this->authorize('view', $cv);
+
         // Track the view
         CvView::create([
             'cv_id' => $cv->id,

@@ -12,14 +12,26 @@ class User extends Authenticatable
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable;
 
+    public const ROLE_CLIENT = 'client';
+
+    public const ROLE_SECRETARIAT = 'secretariat';
+
+    public const ROLE_ADMIN = 'admin';
+
+    public const ROLES = [self::ROLE_CLIENT, self::ROLE_SECRETARIAT, self::ROLE_ADMIN];
+
     /**
      * The attributes that are mass assignable.
+     *
+     * Le rôle n'en fait volontairement pas partie : il est toujours fixé
+     * explicitement par le code, jamais à partir d'un formulaire.
      *
      * @var list<string>
      */
     protected $fillable = [
         'name',
         'email',
+        'telephone',
         'password',
     ];
 
@@ -44,5 +56,40 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    /**
+     * La fiche client liée à ce compte (seulement pour un client).
+     */
+    public function client()
+    {
+        return $this->hasOne(Client::class);
+    }
+
+    public function isClient(): bool
+    {
+        return $this->role === self::ROLE_CLIENT;
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === self::ROLE_ADMIN;
+    }
+
+    /**
+     * Secrétariat ou administrateur : les personnes de Techné.
+     */
+    public function isStaff(): bool
+    {
+        return in_array($this->role, [self::ROLE_SECRETARIAT, self::ROLE_ADMIN], true);
+    }
+
+    public function roleLabel(): string
+    {
+        return match ($this->role) {
+            self::ROLE_ADMIN => 'Administrateur',
+            self::ROLE_SECRETARIAT => 'Secrétariat',
+            default => 'Client',
+        };
     }
 }

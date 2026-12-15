@@ -2,14 +2,26 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Cv;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    public function index()
+    /**
+     * Le secrétariat et l'administrateur arrivent sur la liste des clients,
+     * le client sur « Mes documents ».
+     */
+    public function index(Request $request)
     {
-        $cvs = Cv::withCount('views')->latest()->get();
+        $user = $request->user();
+
+        if ($user->isStaff()) {
+            return redirect()->route('clients.index');
+        }
+
+        $cvs = $user->client
+            ? $user->client->cvs()->withCount('views')->latest()->get()
+            : collect();
+
         return view('dashboard.index', ['cvs' => $cvs]);
     }
 }
