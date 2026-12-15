@@ -66,6 +66,18 @@ class User extends Authenticatable
         return $this->hasOne(Client::class);
     }
 
+    /**
+     * La fiche du client, créée à partir du compte si elle n'existe pas encore.
+     */
+    public function ownClient(): Client
+    {
+        return $this->client ?? $this->client()->create([
+            'nom' => $this->name,
+            'email' => $this->email,
+            'telephone' => $this->telephone,
+        ]);
+    }
+
     public function isClient(): bool
     {
         return $this->role === self::ROLE_CLIENT;

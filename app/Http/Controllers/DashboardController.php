@@ -8,7 +8,7 @@ class DashboardController extends Controller
 {
     /**
      * Le secrétariat et l'administrateur arrivent sur la liste des clients,
-     * le client sur « Mes documents ».
+     * le client sur « Mes documents » : ses demandes, ses CV et ses lettres.
      */
     public function index(Request $request)
     {
@@ -18,10 +18,13 @@ class DashboardController extends Controller
             return redirect()->route('clients.index');
         }
 
-        $cvs = $user->client
-            ? $user->client->cvs()->withCount('views')->latest()->get()
-            : collect();
+        $client = $user->client;
 
-        return view('dashboard.index', ['cvs' => $cvs]);
+        return view('dashboard.index', [
+            'client' => $client,
+            'demandes' => $client ? $client->demandes()->with('modele')->latest('updated_at')->get() : collect(),
+            'cvs' => $client ? $client->cvs()->with('modele', 'demande')->withCount('views')->latest()->get() : collect(),
+            'lettres' => $client ? $client->lettres()->with('demande', 'cv')->latest()->get() : collect(),
+        ]);
     }
 }
