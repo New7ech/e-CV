@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Client;
 use App\Models\Cv;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class CvController extends Controller
 {
@@ -17,9 +17,21 @@ class CvController extends Controller
             abort(404, "Le template demandé n'existe pas.");
         }
 
+        // Le secrétariat crée un CV pour un client précis (depuis sa fiche).
+        $client = null;
+        if ($request->user()->isStaff()) {
+            $client = Client::find($request->integer('client'));
+
+            if (! $client) {
+                return redirect()->route('clients.index')
+                    ->with('status', 'Choisissez d\'abord le client pour qui créer le CV.');
+            }
+        }
+
         return view('cv.create', [
             'templates' => $templates,
-            'currentTemplate' => $template
+            'currentTemplate' => $template,
+            'client' => $client,
         ]);
     }
 
@@ -48,12 +60,17 @@ class CvController extends Controller
             'skills.*.niveau' => 'nullable|string|max:255',
         ]);
 
+        $client = $this->clientFor($request);
+
         if ($request->hasFile('photo')) {
             $path = $request->file('photo')->store('photos', 'public');
             $validatedData['photo'] = $path;
         }
 
-        $cv = Cv::create($validatedData);
+        $cv = new Cv($validatedData);
+        $cv->client_id = $client->id;
+        $cv->created_by = $request->user()->id;
+        $cv->save();
 
         // Le formulaire envoie toujours un premier bloc, même laissé vide :
         // on n'enregistre que les lignes où au moins un champ est rempli.
@@ -70,6 +87,32 @@ class CvController extends Controller
         }
 
         return redirect()->route('cv.pdf', ['cv' => $cv, 'template' => $validatedData['template']]);
+    }
+
+    /**
+     * La fiche client à qui appartient le nouveau CV.
+     * - Client : toujours sa propre fiche, quoi que contienne le formulaire.
+     * - Secrétariat : le client choisi sur sa fiche (client_id obligatoire).
+     */
+    private function clientFor(Request $request): Client
+    {
+        $user = $request->user();
+
+        if ($user->isStaff()) {
+            $data = $request->validate([
+                'client_id' => 'required|integer|exists:clients,id',
+            ], [
+                'client_id.required' => 'Choisissez d\'abord le client pour qui créer le CV.',
+            ]);
+
+            return Client::findOrFail($data['client_id']);
+        }
+
+        return $user->client ?? $user->client()->create([
+            'nom' => $user->name,
+            'email' => $user->email,
+            'telephone' => $user->telephone,
+        ]);
     }
 
     /**

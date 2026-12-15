@@ -26,6 +26,21 @@
             <form action="{{ route('cv.store') }}" method="POST" enctype="multipart/form-data" id="cv-form">
                 @csrf
                 <input type="hidden" name="template" :value="currentTemplate">
+                @if ($client)
+                    <input type="hidden" name="client_id" value="{{ $client->id }}">
+                    <div class="mb-8 rounded-lg bg-blue-50 text-blue-900 px-4 py-3">
+                        CV pour le client <strong>{{ $client->nom }}</strong>{{ $client->telephone ? ' ('.$client->telephone.')' : '' }}
+                    </div>
+                @endif
+                @if ($errors->any())
+                    <div class="mb-8 rounded-lg bg-red-100 text-red-800 px-4 py-3 text-sm">
+                        <ul class="list-disc list-inside">
+                            @foreach ($errors->all() as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
 
                 <!-- Template Selector -->
                 <section class="mb-8 bg-white rounded-lg shadow-lg p-6">
