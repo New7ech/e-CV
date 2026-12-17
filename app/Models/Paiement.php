@@ -43,6 +43,8 @@ class Paiement extends Model
 
     protected $fillable = ['moyen', 'montant', 'telephone', 'reference_externe', 'motif'];
 
+    protected $hidden = ['jeton'];
+
     protected function casts(): array
     {
         return [
