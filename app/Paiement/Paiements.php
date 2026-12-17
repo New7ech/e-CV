@@ -67,8 +67,9 @@ class Paiements
             throw $e;
         }
 
-        if ($initiation->referenceExterne) {
-            $paiement->reference_externe = $initiation->referenceExterne;
+        if ($initiation->referenceExterne || $initiation->jeton) {
+            $paiement->reference_externe = $initiation->referenceExterne ?? $paiement->reference_externe;
+            $paiement->jeton = $initiation->jeton;
             $paiement->save();
         }
 
@@ -88,6 +89,30 @@ class Paiements
     }
 
     /**
+     * Interroge le service pour les paiements en ligne restés en attente :
+     * utile quand son avis n'a pas pu arriver (serveur pas encore en ligne,
+     * coupure réseau…). Renvoie le nombre de paiements qui ont changé.
+     */
+    public function actualiserEnAttente(int $heures = 48): int
+    {
+        if (! $this->enLigneDisponible()) {
+            return 0;
+        }
+
+        $changes = 0;
+        Paiement::where('statut', Paiement::STATUT_EN_ATTENTE)
+            ->where('pilote', $this->nomDuPilote())
+            ->where('created_at', '>=', now()->subHours($heures))
+            ->each(function (Paiement $paiement) use (&$changes) {
+                if (! $this->actualiser($paiement)->estEnAttente()) {
+                    $changes++;
+                }
+            });
+
+        return $changes;
+    }
+
+    /**
      * Enregistre la réponse du service. Un paiement déjà réussi ne change plus,
      * et un montant différent de celui demandé fait échouer le paiement.
      */
@@ -104,6 +129,9 @@ class Paiements
         $demande = $paiement->demande;
 
         if ($resultat->statut === Paiement::STATUT_REUSSI) {
+            if (in_array($resultat->moyen, Paiement::MOYENS_EN_LIGNE, true)) {
+                $paiement->moyen = $resultat->moyen;
+            }
             $paiement->marquerReussi($resultat->referenceExterne);
             Historique::log(null, 'paiement.reussi',
                 'Paiement reçu : '.$paiement->montantFormate().' par '.$paiement->moyenLabel().', reçu '.$paiement->numero_recu.'.',

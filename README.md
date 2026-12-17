@@ -115,7 +115,25 @@ Les prix se règlent dans **Administrateur › Tarifs** (vide = à fixer, 0 = gr
 - **Au comptoir** : sur la page de la demande, « Encaisser au comptoir ».
 - **En ligne** (Orange Money, Moov Money) : le service est choisi par `PAIEMENT_PILOTE` dans `.env`. La valeur `test` (par défaut) ne fait circuler aucun argent : le client choisit « réussi » ou « échoué » sur une page de test. Elle est coupée en production (`APP_ENV=production`).
 
-Pour brancher un vrai service : écrire une classe qui respecte `App\Paiement\PiloteDePaiement`, l'ajouter dans `config/paiement.php` et mettre son nom dans `PAIEMENT_PILOTE`. L'adresse à donner au service pour ses avis de paiement est `https://<votre-domaine>/paiements/notification/<nom-du-pilote>`.
+### LigdiCash
+
+Le pilote `ligdicash` envoie le client sur la page de paiement de LigdiCash, où il paie par Orange Money ou Moov Money. Dans `.env` :
+
+```
+PAIEMENT_PILOTE=ligdicash
+LIGDICASH_API_KEY=...      # « Apikey » du projet API LigdiCash
+LIGDICASH_API_TOKEN=...    # « API_TOKEN » du même projet
+LIGDICASH_BOUTIQUE="Techné · e-CV"
+APP_URL=https://<votre-domaine>
+```
+
+Sans les deux clés, le paiement en ligne reste fermé et le client paie au comptoir. LigdiCash n'a pas d'environnement de test séparé : il fournit un compte temporaire avec de vraies clés pour l'intégration.
+
+- **Retour du client** : `https://<votre-domaine>/paiements/<n°>/retour` (envoyée par e-CV à chaque paiement).
+- **Avis de paiement (callback)** : `https://<votre-domaine>/paiements/notification/ligdicash`. Il doit être joignable depuis Internet. e-CV ne croit jamais l'avis tel quel : il redemande l'état du paiement à LigdiCash.
+- **Rattrapage** : `php artisan paiements:actualiser` redemande l'état des paiements en attente des 48 dernières heures. Il tourne toutes les 5 minutes si le planificateur de Laravel est lancé (`* * * * * php artisan schedule:run`, ou `php artisan schedule:work` en local). C'est ce qui confirme les paiements tant que le serveur n'est pas joignable depuis Internet.
+
+Pour brancher un autre service : écrire une classe qui respecte `App\Paiement\PiloteDePaiement`, l'ajouter dans `config/paiement.php` et mettre son nom dans `PAIEMENT_PILOTE`. L'adresse à donner au service pour ses avis de paiement est `https://<votre-domaine>/paiements/notification/<nom-du-pilote>`.
 
 ## E-mails de suivi
 
