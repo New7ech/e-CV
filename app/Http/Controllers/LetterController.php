@@ -7,6 +7,8 @@ use App\Models\Demande;
 use App\Models\Historique;
 use App\Models\Lettre;
 use App\Models\Modele;
+use App\Paiement\Acces;
+use App\Support\Filigrane;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -175,7 +177,14 @@ class LetterController extends Controller
             $view = Modele::viewNameFor(Modele::TYPE_LETTRE, 'classique');
         }
 
-        return Pdf::loadView($view, ['lettre' => $lettre])->stream('lettre-de-motivation.pdf');
+        $pdf = Pdf::loadView($view, ['lettre' => $lettre]);
+
+        // Avant paiement, le client voit un aperçu marqué « non payé ».
+        if (! Acces::complet(request()->user(), $lettre)) {
+            return Filigrane::appliquer($pdf)->stream('lettre-apercu.pdf');
+        }
+
+        return $pdf->stream('lettre-de-motivation.pdf');
     }
 
     private function validated(Request $request, Client $client, ?Lettre $lettre = null): array

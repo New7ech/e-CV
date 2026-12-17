@@ -53,7 +53,10 @@ class MemoireWord
      */
     private array $listes = [];
 
-    public function __construct(private readonly Memoire $memoire)
+    /**
+     * @param  bool  $apercu  mention « APERÇU – NON PAYÉ » en haut de chaque page
+     */
+    public function __construct(private readonly Memoire $memoire, private readonly bool $apercu = false)
     {
         $this->reglages = $memoire->reglages();
     }
@@ -158,6 +161,11 @@ class MemoireWord
         }
 
         $section = $this->word->addSection($style);
+
+        if ($this->apercu) {
+            $section->addHeader()->addText(Filigrane::TEXTE.' · aperçu du mémoire, disponible sans cette mention une fois payé',
+                ['bold' => true, 'color' => 'C00000', 'size' => 10], ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        }
 
         if ($numerote) {
             $run = $section->addFooter()->addTextRun(['alignment' => Jc::CENTER]);

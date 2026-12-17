@@ -11,11 +11,12 @@
                         · {{ $cv->isDelivered() ? 'livré' : 'modifications restantes pour le client : '.$cv->clientEditsRemaining() }}
                     </p>
                 </div>
-                <div class="flex gap-4 font-semibold">
+                <div class="flex flex-wrap items-center gap-4 font-semibold">
+                    @include('partials.paiement-document', ['document' => $cv, 'type' => 'cv'])
                     @can('update', $cv)
                         <a href="{{ route('cv.edit', $cv) }}" class="text-gray-700 hover:underline">Modifier</a>
                     @endcan
-                    <a href="{{ route('cv.pdf', ['cv' => $cv, 'template' => $cv->template]) }}" target="_blank" class="text-blue-600 hover:underline">PDF</a>
+                    <a href="{{ route('cv.pdf', ['cv' => $cv, 'template' => $cv->template]) }}" target="_blank" class="text-blue-600 hover:underline">{{ \App\Paiement\Acces::complet(auth()->user(), $cv) ? 'PDF' : 'Aperçu PDF' }}</a>
                 </div>
             </div>
         @empty
@@ -37,11 +38,12 @@
                         · {{ $lettre->isDelivered() ? 'livrée' : 'modifications restantes pour le client : '.$lettre->clientEditsRemaining() }}
                     </p>
                 </div>
-                <div class="flex gap-4 font-semibold">
+                <div class="flex flex-wrap items-center gap-4 font-semibold">
+                    @include('partials.paiement-document', ['document' => $lettre, 'type' => 'lettre'])
                     @can('update', $lettre)
                         <a href="{{ route('letter.edit', $lettre) }}" class="text-gray-700 hover:underline">Modifier</a>
                     @endcan
-                    <a href="{{ route('letter.pdf', $lettre) }}" target="_blank" class="text-blue-600 hover:underline">PDF</a>
+                    <a href="{{ route('letter.pdf', $lettre) }}" target="_blank" class="text-blue-600 hover:underline">{{ \App\Paiement\Acces::complet(auth()->user(), $lettre) ? 'PDF' : 'Aperçu PDF' }}</a>
                 </div>
             </div>
         @empty
@@ -62,13 +64,18 @@
                         · {{ $memoire->isDelivered() ? 'livré' : 'modifications restantes pour le client : '.$memoire->clientEditsRemaining() }}
                     </p>
                 </div>
-                <div class="flex gap-4 font-semibold">
+                <div class="flex flex-wrap items-center gap-4 font-semibold">
+                    @include('partials.paiement-document', ['document' => $memoire, 'type' => 'memoire'])
                     <a href="{{ route('memoire.redaction', $memoire) }}" class="text-green-700 hover:underline">Rédiger</a>
                     @can('update', $memoire)
                         <a href="{{ route('memoire.edit', $memoire) }}" class="text-gray-700 hover:underline">Page de garde</a>
                     @endcan
-                    <a href="{{ route('memoire.word', $memoire) }}" class="text-blue-600 hover:underline">Word</a>
-                    <a href="{{ route('memoire.pdf', $memoire) }}" class="text-red-700 hover:underline">PDF</a>
+                    @if (\App\Paiement\Acces::complet(auth()->user(), $memoire))
+                        <a href="{{ route('memoire.word', $memoire) }}" class="text-blue-600 hover:underline">Word</a>
+                        <a href="{{ route('memoire.pdf', $memoire) }}" class="text-red-700 hover:underline">PDF</a>
+                    @else
+                        <a href="{{ route('memoire.pdf', $memoire) }}" class="text-red-700 hover:underline">Aperçu PDF</a>
+                    @endif
                 </div>
             </div>
         @empty

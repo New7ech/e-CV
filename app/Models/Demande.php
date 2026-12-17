@@ -145,6 +145,68 @@ class Demande extends Model
         };
     }
 
+    public function paiements()
+    {
+        return $this->hasMany(Paiement::class)->latest('id');
+    }
+
+    /**
+     * Le prix de cette demande selon les tarifs de l'administrateur,
+     * ou null s'il n'est pas encore fixé.
+     */
+    public function tarif(): ?int
+    {
+        return Tarif::montantPour($this->type_document, $this->mode);
+    }
+
+    /**
+     * Le paiement réussi de cette demande, s'il y en a un.
+     */
+    public function paiementReussi(): ?Paiement
+    {
+        return $this->paiements->firstWhere('statut', Paiement::STATUT_REUSSI);
+    }
+
+    /**
+     * Payée : un paiement a réussi, ou le document est gratuit (tarif à 0).
+     */
+    public function estPayee(): bool
+    {
+        return $this->paiementReussi() !== null || $this->tarif() === 0;
+    }
+
+    /**
+     * La demande d'un document créé sans passer par une demande : elle est
+     * créée au moment où il en faut une, par exemple pour payer.
+     */
+    public static function pourDocument(Cv|Lettre|Memoire $document, ?User $par = null): self
+    {
+        if ($document->demande) {
+            return $document->demande;
+        }
+
+        $type = match (true) {
+            $document instanceof Lettre => Modele::TYPE_LETTRE,
+            $document instanceof Memoire => Modele::TYPE_MEMOIRE,
+            default => Modele::TYPE_CV,
+        };
+
+        $demande = new self([
+            'type_document' => $type,
+            'modele_id' => $document->modele_id,
+            'mode' => $document->creator?->isStaff() ? self::MODE_SECRETARIAT : self::MODE_CLIENT,
+        ]);
+        $demande->client_id = $document->client_id;
+        $demande->statut = self::STATUT_EN_COURS;
+        $demande->created_by = $par?->id;
+        $demande->{$type === Modele::TYPE_LETTRE ? 'lettre_id' : ($type === Modele::TYPE_MEMOIRE ? 'memoire_id' : 'cv_id')} = $document->id;
+        $demande->save();
+
+        $document->setRelation('demande', $demande);
+
+        return $demande;
+    }
+
     /**
      * Passe la demande à « en cours » quand son document vient d'être créé.
      */

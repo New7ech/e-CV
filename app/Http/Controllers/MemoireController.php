@@ -7,6 +7,7 @@ use App\Models\Demande;
 use App\Models\Historique;
 use App\Models\Memoire;
 use App\Models\Modele;
+use App\Paiement\Acces;
 use App\Support\MemoireWord;
 use App\Support\WordEnPdf;
 use App\Support\WordEnPdfException;
@@ -196,6 +197,12 @@ class MemoireController extends Controller
     {
         $this->authorize('view', $memoire);
 
+        // Le Word se modifie : une mention « non payé » s'y enlèverait. Avant
+        // paiement, le client n'a donc que l'aperçu PDF.
+        if (! Acces::complet(request()->user(), $memoire)) {
+            return back()->with('erreur', 'Le fichier Word est disponible une fois le mémoire payé. En attendant, vous pouvez voir l\'aperçu PDF.');
+        }
+
         $memoire->load('modele');
         $path = (new MemoireWord($memoire))->saveTemporary();
 
@@ -213,7 +220,8 @@ class MemoireController extends Controller
         $this->authorize('view', $memoire);
 
         $memoire->load('modele');
-        $docx = (new MemoireWord($memoire))->saveTemporary();
+        $apercu = ! Acces::complet(request()->user(), $memoire);
+        $docx = (new MemoireWord($memoire, apercu: $apercu))->saveTemporary();
 
         try {
             $pdf = $convertisseur->convertir($docx);
@@ -225,7 +233,9 @@ class MemoireController extends Controller
             @unlink($docx);
         }
 
-        return response()->download($pdf, preg_replace('/\.docx$/i', '.pdf', $memoire->nomFichier()), [
+        $nom = preg_replace('/\.docx$/i', $apercu ? '-apercu.pdf' : '.pdf', $memoire->nomFichier());
+
+        return response()->download($pdf, $nom, [
             'Content-Type' => 'application/pdf',
         ])->deleteFileAfterSend();
     }

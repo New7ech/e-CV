@@ -10,6 +10,7 @@
                     <a href="{{ route('demandes.index') }}" class="text-gray-700 hover:text-blue-600 font-semibold">Demandes</a>
                     @if (auth()->user()->isAdmin())
                         <a href="{{ route('admin.modeles.index') }}" class="text-gray-700 hover:text-blue-600 font-semibold">Modèles</a>
+                        <a href="{{ route('admin.tarifs.index') }}" class="text-gray-700 hover:text-blue-600 font-semibold">Tarifs</a>
                         <a href="{{ route('admin.staff.index') }}" class="text-gray-700 hover:text-blue-600 font-semibold">Comptes du secrétariat</a>
                     @endif
                 @else

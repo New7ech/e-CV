@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\ModeleController as AdminModeleController;
 use App\Http\Controllers\Admin\StaffController;
+use App\Http\Controllers\Admin\TarifController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
@@ -16,6 +17,7 @@ use App\Http\Controllers\MemoireBibliographieController;
 use App\Http\Controllers\MemoireController;
 use App\Http\Controllers\MemoireRedactionController;
 use App\Http\Controllers\ModeleController;
+use App\Http\Controllers\PaiementController;
 use App\Http\Controllers\PdfController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +29,10 @@ Route::get('/', function () {
 
 // Galerie des modèles, visible sans compte
 Route::get('/modeles', [ModeleController::class, 'index'])->name('modeles.index');
+
+// Avis envoyés par le service de paiement en ligne (sans compte)
+Route::post('/paiements/notification/{pilote}', [PaiementController::class, 'notification'])
+    ->middleware('throttle:60,1')->name('paiements.notification');
 
 // Comptes : inscription, connexion, mot de passe oublié
 Route::middleware('guest')->group(function () {
@@ -56,6 +62,18 @@ Route::middleware('auth')->group(function () {
     Route::post('/demandes', [DemandeController::class, 'store'])->name('demandes.store');
     Route::get('/demandes/{demande}', [DemandeController::class, 'show'])->name('demandes.show');
     Route::post('/demandes/{demande}/etat', [DemandeController::class, 'updateStatus'])->name('demandes.status');
+
+    // Paiement : en ligne par le client, au comptoir par le secrétariat, reçu
+    Route::controller(PaiementController::class)->group(function () {
+        Route::post('/documents/{type}/{id}/paiement', 'document')->whereIn('type', ['cv', 'lettre', 'memoire'])->whereNumber('id')->name('paiements.document');
+        Route::post('/demandes/{demande}/paiements', 'enLigne')->middleware('throttle:10,1')->name('paiements.store');
+        Route::post('/demandes/{demande}/paiements/comptoir', 'comptoir')->middleware('role:secretariat,admin')->name('paiements.comptoir');
+        Route::get('/paiements/{paiement}/retour', 'retour')->name('paiements.retour');
+        Route::get('/paiements/{paiement}/simulation', 'simulation')->name('paiements.simulation');
+        Route::post('/paiements/{paiement}/simulation', 'simuler')->name('paiements.simuler');
+        Route::get('/paiements/{paiement}/recu', 'recu')->name('paiements.recu');
+        Route::post('/paiements/{paiement}/annulation', 'annuler')->middleware('role:admin')->name('paiements.annuler');
+    });
 
     Route::get('/cv/create/{template?}', [CvController::class, 'create'])->name('cv.create');
     Route::post('/cv', [CvController::class, 'store'])->name('cv.store');
@@ -117,6 +135,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/secretariat', [StaffController::class, 'index'])->name('staff.index');
         Route::post('/secretariat', [StaffController::class, 'store'])->name('staff.store');
         Route::delete('/secretariat/{user}', [StaffController::class, 'destroy'])->name('staff.destroy');
+
+        Route::get('/tarifs', [TarifController::class, 'index'])->name('tarifs.index');
+        Route::put('/tarifs', [TarifController::class, 'update'])->name('tarifs.update');
 
         Route::get('/modeles', [AdminModeleController::class, 'index'])->name('modeles.index');
         Route::get('/modeles/nouveau', [AdminModeleController::class, 'create'])->name('modeles.create');
