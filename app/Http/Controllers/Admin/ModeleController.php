@@ -19,7 +19,7 @@ class ModeleController extends Controller
     public function index()
     {
         $modeles = Modele::query()
-            ->withCount(['cvs', 'lettres', 'demandes'])
+            ->withCount(['cvs', 'lettres', 'memoires', 'demandes'])
             ->orderBy('type_document')
             ->ordered()
             ->get()
@@ -98,6 +98,20 @@ class ModeleController extends Controller
             'apercu' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
             'actif' => ['nullable', 'boolean'],
             'ordre' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'reglages' => ['nullable', 'array'],
+            'reglages.pays' => ['nullable', 'string', 'max:100'],
+            'reglages.devise' => ['nullable', 'string', 'max:150'],
+            'reglages.ministere' => ['nullable', 'string', 'max:255'],
+            'reglages.universite' => ['nullable', 'string', 'max:255'],
+            'reglages.police' => ['nullable', 'string', 'max:60'],
+            'reglages.taille_police' => ['nullable', 'numeric', 'between:8,16'],
+            'reglages.interligne' => ['nullable', 'numeric', 'between:1,3'],
+            'reglages.marge_haut' => ['nullable', 'numeric', 'between:1,5'],
+            'reglages.marge_bas' => ['nullable', 'numeric', 'between:1,5'],
+            'reglages.marge_gauche' => ['nullable', 'numeric', 'between:1,5'],
+            'reglages.marge_droite' => ['nullable', 'numeric', 'between:1,5'],
+            'reglages.numerotation' => ['nullable', Rule::in(array_keys(Modele::NUMEROTATIONS))],
+            'reglages.citations' => ['nullable', 'string', 'max:100'],
         ]);
 
         if (! in_array($data['vue'], Modele::availableViews($data['type_document']), true)) {
@@ -113,6 +127,7 @@ class ModeleController extends Controller
             'description' => $data['description'] ?? null,
             'actif' => $request->boolean('actif'),
             'ordre' => $data['ordre'] ?? 0,
+            'reglages' => $data['type_document'] === Modele::TYPE_MEMOIRE ? $this->reglagesMemoire($data['reglages'] ?? []) : null,
         ]);
 
         if ($request->hasFile('apercu')) {
@@ -129,6 +144,30 @@ class ModeleController extends Controller
             null,
             $modele
         );
+    }
+
+    /**
+     * Ne garde que les réglages connus, avec des nombres pour les tailles et marges.
+     *
+     * @return array<string, mixed>
+     */
+    private function reglagesMemoire(array $saisis): array
+    {
+        $reglages = [];
+
+        foreach (Modele::REGLAGES_MEMOIRE_DEFAUT as $cle => $defaut) {
+            $valeur = $saisis[$cle] ?? null;
+
+            if ($valeur === null || $valeur === '') {
+                $reglages[$cle] = $defaut;
+
+                continue;
+            }
+
+            $reglages[$cle] = is_string($defaut) ? trim((string) $valeur) : (float) $valeur;
+        }
+
+        return $reglages;
     }
 
     private function deleteUploadedApercu(Modele $modele): void

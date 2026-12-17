@@ -25,6 +25,7 @@ class DashboardController extends Controller
             'demandes' => $client ? $client->demandes()->with('modele')->latest('updated_at')->get() : collect(),
             'cvs' => $client ? $client->cvs()->with('modele', 'demande')->withCount('views')->latest()->get() : collect(),
             'lettres' => $client ? $client->lettres()->with('demande', 'cv')->latest()->get() : collect(),
+            'memoires' => $client ? $client->memoires()->with('demande', 'modele')->latest()->get() : collect(),
         ]);
     }
 }

@@ -42,13 +42,13 @@
                                 <td class="py-2 pr-4 font-semibold">{{ $modele->nom }}</td>
                                 <td class="py-2 pr-4 text-gray-600">{{ $modele->vue }}</td>
                                 <td class="py-2 pr-4">{{ $modele->ordre }}</td>
-                                <td class="py-2 pr-4">{{ $modele->cvs_count + $modele->lettres_count }} document(s)</td>
+                                <td class="py-2 pr-4">{{ $modele->cvs_count + $modele->lettres_count + $modele->memoires_count }} document(s)</td>
                                 <td class="py-2 pr-4">
                                     <span class="rounded-full px-3 py-1 text-xs font-semibold {{ $modele->actif ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-600' }}">{{ $modele->actif ? 'Actif' : 'Inactif' }}</span>
                                 </td>
                                 <td class="py-2 text-right whitespace-nowrap">
                                     <a href="{{ route('admin.modeles.edit', $modele) }}" class="text-blue-600 hover:underline font-semibold">Modifier</a>
-                                    @if ($modele->cvs_count + $modele->lettres_count + $modele->demandes_count === 0)
+                                    @if ($modele->cvs_count + $modele->lettres_count + $modele->memoires_count + $modele->demandes_count === 0)
                                         <form method="POST" action="{{ route('admin.modeles.destroy', $modele) }}" class="inline" onsubmit="return confirm('Supprimer ce modèle ?')">
                                             @csrf
                                             @method('DELETE')
