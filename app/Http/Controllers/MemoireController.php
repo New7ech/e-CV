@@ -163,6 +163,12 @@ class MemoireController extends Controller
 
             $memoire->save();
 
+            // Pendant une modification ouverte, elle compte (une fois) au premier changement.
+            if (! $user->isStaff() && ! $compte) {
+                $memoire->noterEcritureClient();
+                $memoire->save();
+            }
+
             $details = ! $compte
                 ? 'Mémoire modifié'
                 : 'Mémoire modifié par le client (modification '.$memoire->client_edits_count.' sur '.Memoire::CLIENT_EDIT_LIMIT.')';

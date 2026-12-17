@@ -76,7 +76,7 @@
             <div class="mb-4 rounded-lg bg-blue-50 text-blue-900 px-4 py-3">Mémoire du client <strong>{{ $memoire->client->nom }}</strong>. Le secrétariat rédige sans limite de modifications.</div>
         @elseif ($peutRediger)
             <div class="mb-4 rounded-lg bg-green-50 text-green-900 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                <span>Modification {{ $memoire->client_edits_count }} sur {{ \App\Models\Memoire::CLIENT_EDIT_LIMIT }} en cours. Votre texte s'enregistre tout seul ; la modification se ferme après {{ \App\Models\Memoire::SESSION_CLIENT_MINUTES / 60 }} heures sans écrire.</span>
+                <span>@if ($memoire->redaction_client_ecrit)Modification {{ $memoire->client_edits_count }} sur {{ \App\Models\Memoire::CLIENT_EDIT_LIMIT }} en cours.@else Modification ouverte : elle ne comptera qu'à votre premier changement (il vous en reste {{ $memoire->clientEditsRemaining() }}).@endif Votre texte s'enregistre tout seul ; la modification se ferme après {{ \App\Models\Memoire::SESSION_CLIENT_MINUTES / 60 }} heures sans écrire.</span>
                 <form method="POST" action="{{ route('memoire.redaction.terminer', $memoire) }}" @submit.prevent="soumettre($event)">
                     @csrf
                     @method('DELETE')
@@ -86,7 +86,7 @@
             </div>
         @elseif ($peutCommencer)
             <div class="mb-4 rounded-lg bg-amber-50 text-amber-900 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                <span>Lecture seule. Pour écrire, ouvrez une modification : il vous en reste {{ $memoire->clientEditsRemaining() }} sur {{ \App\Models\Memoire::CLIENT_EDIT_LIMIT }}. Elle reste ouverte tant que vous écrivez, même pendant des heures.</span>
+                <span>Lecture seule. Pour écrire, ouvrez une modification : il vous en reste {{ $memoire->clientEditsRemaining() }} sur {{ \App\Models\Memoire::CLIENT_EDIT_LIMIT }}. Elle ne compte qu'à votre premier changement, et reste ouverte tant que vous écrivez.</span>
                 <form method="POST" action="{{ route('memoire.redaction.commencer', $memoire) }}">
                     @csrf
                     <input type="hidden" name="partie" value="{{ $partie->id }}">

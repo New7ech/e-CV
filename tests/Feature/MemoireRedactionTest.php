@@ -171,17 +171,31 @@ class MemoireRedactionTest extends TestCase
             ->assertDontSee('Ajouter un chapitre');
         $this->sauver($user, $memoire, $chapitre, [['insert' => "Texte\n"]])->assertForbidden();
 
-        // Il ouvre une modification et écrit plusieurs fois : elle ne compte qu'une fois.
+        // Ouvrir une modification puis la fermer sans rien changer ne coûte rien.
         $this->actingAs($user)->post(route('memoire.redaction.commencer', $memoire))->assertRedirect();
-        $this->assertSame(1, $memoire->fresh()->client_edits_count);
+        $this->assertSame(0, (int) $memoire->fresh()->client_edits_count);
+        $this->actingAs($user)->get(route('memoire.redaction', $memoire))->assertSee('elle ne comptera qu', false);
+        $this->actingAs($user)->delete(route('memoire.redaction.terminer', $memoire))
+            ->assertSessionHas('status', 'Modification fermée sans changement : elle n\'est pas comptée. Il vous reste 3 modification(s).');
+
+        // Une modification oubliée, fermée au bout de 2 heures sans écrire, ne compte pas non plus.
+        $this->actingAs($user)->post(route('memoire.redaction.commencer', $memoire));
+        $this->travel(Memoire::SESSION_CLIENT_MINUTES + 1)->minutes();
+        $this->sauver($user, $memoire, $chapitre, [['insert' => "Trop tard\n"]])->assertForbidden();
+        $this->assertSame(0, (int) $memoire->fresh()->client_edits_count);
+
+        // Il ouvre une modification et écrit plusieurs fois : elle compte une fois, au premier changement.
+        $this->actingAs($user)->post(route('memoire.redaction.commencer', $memoire))->assertRedirect();
         foreach (['Un', 'Deux', 'Trois'] as $mot) {
             $this->sauver($user, $memoire, $chapitre, [['insert' => $mot."\n"]], 'Cadre conceptuel')->assertOk();
+            $this->assertSame(1, $memoire->fresh()->client_edits_count);
         }
         $this->actingAs($user)->post(route('memoire.redaction.commencer', $memoire));
         $this->assertSame(1, $memoire->fresh()->client_edits_count, 'Reprendre une modification ouverte ne compte pas.');
         $this->assertSame('Cadre conceptuel', $chapitre->fresh()->titre);
+        $this->assertSame(1, Historique::where('action', 'memoire.redaction')->where('details', 'like', 'Le client utilise%')->count());
 
-        // Pendant la modification, la page de garde s'enregistre sans compter non plus.
+        // Pendant la modification, la page de garde s'enregistre sans compter en plus.
         $this->actingAs($user)->get(route('memoire.edit', $memoire))->assertOk();
         $this->actingAs($user)->put(route('memoire.update', $memoire), [
             'modele_id' => $memoire->modele_id, 'titre' => 'Nouveau titre', 'auteur' => 'SAWADOGO Issa',
@@ -192,13 +206,16 @@ class MemoireRedactionTest extends TestCase
         $this->assertNotNull($memoire->fresh()->plan, 'Le plan n\'est pas effacé une fois la rédaction commencée.');
 
         // Il termine : retour en lecture seule.
-        $this->actingAs($user)->delete(route('memoire.redaction.terminer', $memoire))->assertRedirect();
+        $this->actingAs($user)->delete(route('memoire.redaction.terminer', $memoire))
+            ->assertSessionHas('status', 'Modification terminée. Il vous reste 2 modification(s).');
         $this->sauver($user, $memoire, $chapitre, [['insert' => "Quatre\n"]])->assertForbidden();
 
-        // Deux autres modifications, la seconde se ferme toute seule après 2 heures sans écrire.
+        // Deux autres modifications avec un changement chacune (une image, un chapitre ajouté).
         $this->actingAs($user)->post(route('memoire.redaction.commencer', $memoire));
+        $this->actingAs($user)->postJson(route('memoire.images.store', $memoire), ['image' => UploadedFile::fake()->image('a.png', 20, 20)])->assertCreated();
         $this->actingAs($user)->delete(route('memoire.redaction.terminer', $memoire));
         $this->actingAs($user)->post(route('memoire.redaction.commencer', $memoire));
+        $this->actingAs($user)->post(route('memoire.parties.store', $memoire), ['titre' => 'Perspectives'])->assertRedirect();
         $this->assertSame(3, $memoire->fresh()->client_edits_count);
         $this->travel(Memoire::SESSION_CLIENT_MINUTES + 1)->minutes();
         $this->sauver($user, $memoire, $chapitre, [['insert' => "Cinq\n"]])->assertForbidden();

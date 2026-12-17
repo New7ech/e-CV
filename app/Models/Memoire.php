@@ -72,6 +72,7 @@ class Memoire extends Model
             'date_soutenance' => 'date',
             'jury' => 'array',
             'redaction_client_jusqua' => 'datetime',
+            'redaction_client_ecrit' => 'boolean',
         ];
     }
 
@@ -178,6 +179,31 @@ class Memoire extends Model
     public function prolongerSessionClient(): void
     {
         $this->redaction_client_jusqua = now()->addMinutes(self::SESSION_CLIENT_MINUTES);
+    }
+
+    /**
+     * Le client vient de changer quelque chose pendant sa modification ouverte.
+     * Elle ne compte qu'à ce moment-là, et une seule fois : ouvrir une
+     * modification puis repartir sans rien écrire ne coûte rien.
+     *
+     * @return bool vrai si la modification vient d'être comptée
+     */
+    public function noterEcritureClient(): bool
+    {
+        $this->prolongerSessionClient();
+
+        // Mise à jour atomique : deux enregistrements simultanés ne comptent qu'une fois.
+        $compte = static::whereKey($this->getKey())
+            ->where('redaction_client_ecrit', false)
+            ->update([
+                'redaction_client_ecrit' => true,
+                'client_edits_count' => DB::raw('client_edits_count + 1'),
+            ]) === 1;
+
+        $this->refresh();
+        $this->prolongerSessionClient();
+
+        return $compte;
     }
 
     /**

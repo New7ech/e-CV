@@ -59,33 +59,31 @@ class MemoireRedactionController extends Controller
     {
         $this->authorize('commencerRedaction', $memoire);
 
-        $dejaOuverte = $memoire->sessionClientActive();
-
-        if (! $dejaOuverte) {
-            $memoire->client_edits_count = (int) $memoire->client_edits_count + 1;
+        if (! $memoire->sessionClientActive()) {
+            // Une nouvelle modification : elle comptera au premier changement.
+            $memoire->redaction_client_ecrit = false;
         }
         $memoire->prolongerSessionClient();
         $memoire->save();
 
-        if (! $dejaOuverte) {
-            Historique::log($request->user(), 'memoire.redaction',
-                'Le client commence la modification '.$memoire->client_edits_count.' sur '.Memoire::CLIENT_EDIT_LIMIT.' du mémoire',
-                $memoire->client, $memoire);
-        }
-
         return redirect()->route('memoire.redaction', ['memoire' => $memoire, 'partie' => $request->integer('partie') ?: null])
-            ->with('status', 'Vous pouvez rédiger. Votre texte s\'enregistre tout seul.');
+            ->with('status', 'Vous pouvez rédiger. Votre texte s\'enregistre tout seul. La modification ne compte qu\'à partir du premier changement.');
     }
 
     public function terminer(Request $request, Memoire $memoire)
     {
         $this->authorize('commencerRedaction', $memoire);
 
+        $ecrit = $memoire->sessionClientActive() && $memoire->redaction_client_ecrit;
         $memoire->redaction_client_jusqua = null;
         $memoire->save();
 
+        $status = $ecrit
+            ? 'Modification terminée. Il vous reste '.$memoire->clientEditsRemaining().' modification(s).'
+            : 'Modification fermée sans changement : elle n\'est pas comptée. Il vous reste '.$memoire->clientEditsRemaining().' modification(s).';
+
         return redirect()->route('memoire.redaction', ['memoire' => $memoire, 'partie' => $request->integer('partie') ?: null])
-            ->with('status', 'Modification terminée. Il vous reste '.$memoire->clientEditsRemaining().' modification(s).');
+            ->with('status', $status);
     }
 
     /**
@@ -130,7 +128,7 @@ class MemoireRedactionController extends Controller
         }
 
         if (! $user->isStaff()) {
-            $memoire->prolongerSessionClient();
+            $this->noterEcritureClient($user, $memoire);
         }
         $memoire->updated_at = now();
         $memoire->save();
@@ -237,7 +235,7 @@ class MemoireRedactionController extends Controller
         $fichier->storeAs(sprintf(self::DOSSIER_IMAGES, $memoire->id), $nom, 'local');
 
         if ($request->user()->isClient()) {
-            $memoire->prolongerSessionClient();
+            $this->noterEcritureClient($request->user(), $memoire);
             $memoire->save();
         }
 
@@ -352,7 +350,7 @@ class MemoireRedactionController extends Controller
     private function apresChangementDePlan(Request $request, Memoire $memoire): void
     {
         if ($request->user()->isClient()) {
-            $memoire->prolongerSessionClient();
+            $this->noterEcritureClient($request->user(), $memoire);
         }
         $memoire->updated_at = now();
         $memoire->save();
@@ -362,6 +360,18 @@ class MemoireRedactionController extends Controller
      * Note la rédaction dans l'historique, au plus une fois par demi-heure
      * pour une même personne et une même partie.
      */
+    /**
+     * Compte la modification du client à son premier changement, et le note.
+     */
+    private function noterEcritureClient(User $user, Memoire $memoire): void
+    {
+        if ($memoire->noterEcritureClient()) {
+            Historique::log($user, 'memoire.redaction',
+                'Le client utilise la modification '.$memoire->client_edits_count.' sur '.Memoire::CLIENT_EDIT_LIMIT.' du mémoire',
+                $memoire->client, $memoire);
+        }
+    }
+
     private function noterRedaction(User $user, Memoire $memoire, MemoirePartie $partie): void
     {
         $details = 'Rédaction : « '.$partie->libelle($this->numerosChapitres($memoire)[$partie->id] ?? null).' »';
