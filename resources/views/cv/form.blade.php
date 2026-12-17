@@ -17,6 +17,7 @@
         'email' => old('email', $values['email']),
         'telephone' => old('telephone', $values['telephone']),
         'adresse' => old('adresse', $values['adresse']),
+        'titre' => old('titre', $values['titre'] ?? ''),
         'objectif' => old('objectif', $values['objectif']),
         'photoPreview' => null,
         'experiences' => $liste('experiences', $values['experiences'], ['poste' => '', 'entreprise' => '', 'periode' => '', 'description' => '']),
@@ -83,6 +84,10 @@
                             <label for="nom" class="block text-gray-700 font-bold mb-1">Nom</label>
                             <input type="text" id="nom" name="nom" class="w-full px-3 py-2 border rounded-lg" x-model="nom" required>
                         </div>
+                        <div class="md:col-span-2">
+                            <label for="titre" class="block text-gray-700 font-bold mb-1">Poste recherché ou métier</label>
+                            <input type="text" id="titre" name="titre" maxlength="120" class="w-full px-3 py-2 border rounded-lg" x-model="titre" placeholder="Assistante comptable">
+                        </div>
                         <div>
                             <label for="email" class="block text-gray-700 font-bold mb-1">E-mail</label>
                             <input type="email" id="email" name="email" class="w-full px-3 py-2 border rounded-lg" x-model="email" required>
@@ -106,6 +111,16 @@
                         <div class="md:col-span-2">
                             <label for="objectif" class="block text-gray-700 font-bold mb-1">Objectif / résumé</label>
                             <textarea id="objectif" name="objectif" rows="4" class="w-full px-3 py-2 border rounded-lg" x-model="objectif"></textarea>
+                        </div>
+                        <div>
+                            <label for="langues" class="block text-gray-700 font-bold mb-1">Langues</label>
+                            <textarea id="langues" name="langues" rows="3" class="w-full px-3 py-2 border rounded-lg" placeholder="Français : courant&#10;Anglais : intermédiaire&#10;Mooré : langue maternelle">{{ old('langues', $values['langues'] ?? '') }}</textarea>
+                            <p class="mt-1 text-sm text-gray-600">Une langue par ligne, sous la forme « Langue : niveau ».</p>
+                        </div>
+                        <div>
+                            <label for="interets" class="block text-gray-700 font-bold mb-1">Centres d'intérêt</label>
+                            <textarea id="interets" name="interets" rows="3" class="w-full px-3 py-2 border rounded-lg" placeholder="Lecture&#10;Football">{{ old('interets', $values['interets'] ?? '') }}</textarea>
+                            <p class="mt-1 text-sm text-gray-600">Un par ligne.</p>
                         </div>
                     </div>
                 </section>
@@ -135,6 +150,7 @@
             <header class="text-center mb-6">
                 <img x-show="photoPreview" :src="photoPreview" class="w-32 h-32 rounded-full object-cover mx-auto mb-4" alt="">
                 <h1 class="text-3xl font-bold" x-text="prenom + ' ' + nom"></h1>
+                <p class="text-lg text-gray-700" x-show="titre" x-text="titre"></p>
                 <p class="text-gray-600" x-text="[email, telephone, adresse].filter(Boolean).join(' | ')"></p>
             </header>
 

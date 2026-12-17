@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Cv;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class CvPdfTest extends TestCase
@@ -75,5 +77,66 @@ class CvPdfTest extends TestCase
         }
 
         $this->assertSame(4, $cv->views()->count());
+    }
+
+    /**
+     * Les modèles figés « Bordeaux et rouge » et « Marine et or » utilisent le poste
+     * recherché, les langues et les centres d'intérêt, et découpent la photo en rond.
+     */
+    public function test_modeles_figes_avec_titre_langues_interets_et_photo(): void
+    {
+        Storage::fake('public');
+        $this->actingAs(User::factory()->client()->create());
+
+        $this->post('/cv', [
+            'prenom' => 'Boukary',
+            'nom' => 'Ouédraogo',
+            'titre' => 'Assistant administratif',
+            'email' => 'boukary@example.com',
+            'telephone' => '70000000',
+            'adresse' => 'Koudougou',
+            'objectif' => 'Jeune diplômé en gestion.',
+            'langues' => "Français : courant\r\nMooré : maternelle\r\n\r\nAnglais",
+            'interets' => "Football\nLecture",
+            'photo' => UploadedFile::fake()->image('photo.jpg', 300, 400),
+            'template' => 'rouge',
+            'experiences' => [['poste' => 'Stagiaire', 'entreprise' => 'PME', 'periode' => '2025', 'description' => "Saisie comptable\nClassement"]],
+            'educations' => [['diplome' => 'Licence', 'etablissement' => 'UNZ', 'dates' => '2026']],
+            'skills' => [['nom' => 'Excel', 'niveau' => ''], ['nom' => 'Rigueur', 'niveau' => ''], ['nom' => 'Sage', 'niveau' => '']],
+        ])->assertRedirect();
+
+        $cv = Cv::firstOrFail();
+        $this->assertSame('Assistant administratif', $cv->titre);
+        $this->assertSame([
+            ['nom' => 'Français', 'niveau' => 'courant'],
+            ['nom' => 'Mooré', 'niveau' => 'maternelle'],
+            ['nom' => 'Anglais', 'niveau' => ''],
+        ], $cv->languesListe());
+        $this->assertSame(['Football', 'Lecture'], $cv->interetsListe());
+        $this->assertSame(['Saisie comptable', 'Classement'], Cv::lignes($cv->experiences()->first()->description));
+
+        foreach (['rouge', 'marine'] as $template) {
+            $pdf = $this->get(route('cv.pdf', ['cv' => $cv, 'template' => $template]));
+            $pdf->assertOk();
+            $pdf->assertHeader('Content-Type', 'application/pdf');
+            $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        }
+    }
+
+    public function test_modele_fige_sans_photo_ni_listes_produit_un_pdf(): void
+    {
+        $this->actingAs(User::factory()->client()->create());
+
+        $this->post('/cv', [
+            'prenom' => 'Awa',
+            'nom' => 'Ouédraogo',
+            'email' => 'awa@example.com',
+            'template' => 'marine',
+        ])->assertRedirect();
+
+        $cv = Cv::firstOrFail();
+        foreach (['rouge', 'marine'] as $template) {
+            $this->get(route('cv.pdf', ['cv' => $cv, 'template' => $template]))->assertOk();
+        }
     }
 }
