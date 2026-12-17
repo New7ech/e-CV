@@ -27,6 +27,8 @@
         @endif
 
         @yield('content')
+
+        <p class="mt-6 text-center text-sm text-gray-500"><a href="{{ route('donnees') }}" class="hover:underline">Données personnelles</a></p>
     </main>
 </body>
 </html>
