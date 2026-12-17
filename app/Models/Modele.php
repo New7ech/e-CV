@@ -45,7 +45,7 @@ class Modele extends Model
      */
     public const REGLAGES_MEMOIRE_DEFAUT = [
         'pays' => 'BURKINA FASO',
-        'devise' => 'Unité – Progrès – Justice',
+        'devise' => 'La Patrie ou la Mort, Nous vaincrons',
         'ministere' => 'Ministère de l\'Enseignement Supérieur, de la Recherche et de l\'Innovation',
         'universite' => 'Université Joseph KI-ZERBO',
         'police' => 'Times New Roman',
