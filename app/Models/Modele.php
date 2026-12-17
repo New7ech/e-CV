@@ -18,12 +18,45 @@ class Modele extends Model
 
     public const TYPE_LETTRE = 'lettre';
 
+    public const TYPE_MEMOIRE = 'memoire';
+
     /**
-     * Types de documents proposés aujourd'hui. Le mémoire arrive à l'étape 4.
+     * Types de documents proposés.
      */
     public const TYPES = [
         self::TYPE_CV => 'CV',
         self::TYPE_LETTRE => 'Lettre de motivation',
+        self::TYPE_MEMOIRE => 'Mémoire',
+    ];
+
+    /**
+     * Numérotation des titres d'un mémoire.
+     */
+    public const NUMEROTATIONS = [
+        'romain' => 'Chapitre I, puis 1.1 et 1.1.1',
+        'decimal' => '1, puis 1.1 et 1.1.1',
+    ];
+
+    /**
+     * Mise en forme d'un modèle de mémoire : en-tête de la page de garde et
+     * règles de présentation. Chaque modèle (établissement ou filière) peut
+     * changer ces valeurs depuis l'administration ; une valeur absente
+     * reprend celle-ci.
+     */
+    public const REGLAGES_MEMOIRE_DEFAUT = [
+        'pays' => 'BURKINA FASO',
+        'devise' => 'Unité – Progrès – Justice',
+        'ministere' => 'Ministère de l\'Enseignement Supérieur, de la Recherche et de l\'Innovation',
+        'universite' => 'Université Joseph KI-ZERBO',
+        'police' => 'Times New Roman',
+        'taille_police' => 12,
+        'interligne' => 1.5,
+        'marge_haut' => 2.5,
+        'marge_bas' => 2.5,
+        'marge_gauche' => 3.0,
+        'marge_droite' => 2.5,
+        'numerotation' => 'romain',
+        'citations' => 'APA (7e édition)',
     ];
 
     /**
@@ -32,6 +65,7 @@ class Modele extends Model
     private const VIEW_FOLDERS = [
         self::TYPE_CV => 'cv/templates',
         self::TYPE_LETTRE => 'letter/templates',
+        self::TYPE_MEMOIRE => 'memoire/templates',
     ];
 
     protected $fillable = [
@@ -39,6 +73,7 @@ class Modele extends Model
         'type_document',
         'vue',
         'description',
+        'reglages',
         'actif',
         'ordre',
     ];
@@ -48,7 +83,21 @@ class Modele extends Model
         return [
             'actif' => 'boolean',
             'ordre' => 'integer',
+            'reglages' => 'array',
         ];
+    }
+
+    /**
+     * Mise en forme d'un modèle de mémoire, complétée par les valeurs par défaut.
+     *
+     * @return array<string, mixed>
+     */
+    public function reglagesMemoire(): array
+    {
+        return array_merge(
+            self::REGLAGES_MEMOIRE_DEFAUT,
+            array_filter((array) $this->reglages, fn ($value) => $value !== null && $value !== '')
+        );
     }
 
     public function scopeActifs(Builder $query): Builder
@@ -133,6 +182,11 @@ class Modele extends Model
         return $this->hasMany(Lettre::class);
     }
 
+    public function memoires()
+    {
+        return $this->hasMany(Memoire::class);
+    }
+
     public function demandes()
     {
         return $this->hasMany(Demande::class);
@@ -140,6 +194,9 @@ class Modele extends Model
 
     public function isUsed(): bool
     {
-        return $this->cvs()->exists() || $this->lettres()->exists() || $this->demandes()->exists();
+        return $this->cvs()->exists()
+            || $this->lettres()->exists()
+            || $this->memoires()->exists()
+            || $this->demandes()->exists();
     }
 }

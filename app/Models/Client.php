@@ -61,6 +61,11 @@ class Client extends Model
         return $this->hasMany(Lettre::class);
     }
 
+    public function memoires()
+    {
+        return $this->hasMany(Memoire::class);
+    }
+
     public function demandes()
     {
         return $this->hasMany(Demande::class);
@@ -132,6 +137,19 @@ class Client extends Model
             'educations' => $this->educations->map->only(['diplome', 'etablissement', 'dates'])->values()->all(),
             'skills' => $this->skills->map->only(['nom', 'niveau'])->values()->all(),
         ];
+    }
+
+    /**
+     * Nom de l'auteur pour une page de garde : NOM en capitales puis prénom(s),
+     * comme sur les mémoires au Burkina ; le nom complet si la fiche n'est pas détaillée.
+     */
+    public function auteurPourMemoire(): string
+    {
+        if ($this->nom_famille) {
+            return trim(mb_strtoupper($this->nom_famille).' '.$this->prenom);
+        }
+
+        return (string) $this->nom;
     }
 
     /**

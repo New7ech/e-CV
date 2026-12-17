@@ -1,4 +1,4 @@
-{{-- CV et lettres d'un client. Variables : $cvs, $lettres. --}}
+{{-- CV, lettres et mémoires d'un client. Variables : $cvs, $lettres, $memoires. --}}
 <section class="bg-white rounded-lg shadow-lg p-6">
     <h2 class="text-xl font-bold mb-4">CV</h2>
     <div class="space-y-3">
@@ -46,6 +46,31 @@
             </div>
         @empty
             <p class="text-gray-500">Aucune lettre.</p>
+        @endforelse
+    </div>
+</section>
+
+<section class="bg-white rounded-lg shadow-lg p-6">
+    <h2 class="text-xl font-bold mb-4">Mémoires</h2>
+    <div class="space-y-3">
+        @forelse ($memoires ?? [] as $memoire)
+            <div class="flex flex-wrap items-center justify-between gap-4 p-4 border rounded-lg">
+                <div>
+                    <h3 class="font-bold">{{ $memoire->titre }}</h3>
+                    <p class="text-sm text-gray-500">
+                        Créé le {{ $memoire->created_at->format('d/m/Y') }} · {{ $memoire->modele?->nom ?? 'Modèle supprimé' }}
+                        · {{ $memoire->isDelivered() ? 'livré' : 'modifications restantes pour le client : '.$memoire->clientEditsRemaining() }}
+                    </p>
+                </div>
+                <div class="flex gap-4 font-semibold">
+                    @can('update', $memoire)
+                        <a href="{{ route('memoire.edit', $memoire) }}" class="text-gray-700 hover:underline">Modifier</a>
+                    @endcan
+                    <a href="{{ route('memoire.word', $memoire) }}" class="text-blue-600 hover:underline">Word</a>
+                </div>
+            </div>
+        @empty
+            <p class="text-gray-500">Aucun mémoire.</p>
         @endforelse
     </div>
 </section>

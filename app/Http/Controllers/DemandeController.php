@@ -116,7 +116,7 @@ class DemandeController extends Controller
     {
         $this->authorize('view', $demande);
 
-        $demande->load('client', 'modele', 'cv', 'lettre', 'creator');
+        $demande->load('client', 'modele', 'cv', 'lettre', 'memoire', 'creator');
 
         $historique = Historique::query()
             ->with('user')
@@ -127,6 +127,9 @@ class DemandeController extends Controller
                 }
                 if ($demande->lettre_id) {
                     $q->orWhere(fn ($q) => $q->where('sujet_type', $demande->lettre->getMorphClass())->where('sujet_id', $demande->lettre_id));
+                }
+                if ($demande->memoire_id) {
+                    $q->orWhere(fn ($q) => $q->where('sujet_type', $demande->memoire->getMorphClass())->where('sujet_id', $demande->memoire_id));
                 }
             })
             ->latest('created_at')
@@ -176,6 +179,12 @@ class DemandeController extends Controller
             return $document
                 ? route('letter.edit', $document)
                 : route('letter.create', ['demande' => $demande->id]);
+        }
+
+        if ($demande->type_document === Modele::TYPE_MEMOIRE) {
+            return $document
+                ? route('memoire.edit', $document)
+                : route('memoire.create', ['demande' => $demande->id]);
         }
 
         return $document

@@ -74,6 +74,11 @@ class Demande extends Model
         return $this->belongsTo(Lettre::class);
     }
 
+    public function memoire()
+    {
+        return $this->belongsTo(Memoire::class);
+    }
+
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -100,11 +105,15 @@ class Demande extends Model
     }
 
     /**
-     * Le document produit pour cette demande (CV ou lettre), s'il existe.
+     * Le document produit pour cette demande (CV, lettre ou mémoire), s'il existe.
      */
-    public function document(): Cv|Lettre|null
+    public function document(): Cv|Lettre|Memoire|null
     {
-        return $this->type_document === Modele::TYPE_LETTRE ? $this->lettre : $this->cv;
+        return match ($this->type_document) {
+            Modele::TYPE_LETTRE => $this->lettre,
+            Modele::TYPE_MEMOIRE => $this->memoire,
+            default => $this->cv,
+        };
     }
 
     /**

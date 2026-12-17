@@ -70,6 +70,7 @@ class ClientController extends Controller
             'client' => $client,
             'cvs' => $client->cvs()->with('modele', 'demande')->withCount('views')->latest()->get(),
             'lettres' => $client->lettres()->with('demande', 'cv')->latest()->get(),
+            'memoires' => $client->memoires()->with('demande', 'modele')->latest()->get(),
             'demandes' => $client->demandes()->with('modele')->latest('updated_at')->get(),
             'historique' => $client->historiques()->with('user')->latest('created_at')->latest('id')->limit(30)->get(),
         ]);
@@ -110,6 +111,7 @@ class ClientController extends Controller
 
             $client->cvs()->update(['client_id' => $accountClient->id]);
             $client->lettres()->update(['client_id' => $accountClient->id]);
+            $client->memoires()->update(['client_id' => $accountClient->id]);
             $client->demandes()->update(['client_id' => $accountClient->id]);
             $client->historiques()->update(['client_id' => $accountClient->id]);
 

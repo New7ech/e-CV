@@ -46,6 +46,50 @@
             <p class="mt-1 text-sm text-gray-600">Plusieurs modèles peuvent partager la même mise en page avec un autre nom ou un autre aperçu. Une mise en page vraiment nouvelle demande un fichier de plus dans le code ; elle apparaît alors ici d'elle-même.</p>
         </div>
 
+        @php($reglages = old('reglages', $modele->exists && $modele->type_document === \App\Models\Modele::TYPE_MEMOIRE ? $modele->reglagesMemoire() : \App\Models\Modele::REGLAGES_MEMOIRE_DEFAUT))
+        <fieldset x-show="type === 'memoire'" class="border rounded-lg p-4 space-y-4">
+            <legend class="font-bold px-2">Format du mémoire</legend>
+            <p class="text-sm text-gray-600">L'en-tête de la page de garde et les règles de présentation de cet établissement ou de cette filière.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                @foreach (['ministere' => 'Ministère', 'universite' => 'Établissement', 'pays' => 'Pays', 'devise' => 'Devise'] as $cle => $libelle)
+                    <div class="{{ in_array($cle, ['ministere', 'universite']) ? 'sm:col-span-2' : '' }}">
+                        <label for="reglages_{{ $cle }}" class="block font-semibold mb-1">{{ $libelle }}</label>
+                        <input id="reglages_{{ $cle }}" name="reglages[{{ $cle }}]" type="text" value="{{ $reglages[$cle] ?? '' }}" class="w-full px-3 py-2 border rounded-lg">
+                    </div>
+                @endforeach
+                <div>
+                    <label for="reglages_police" class="block font-semibold mb-1">Police</label>
+                    <input id="reglages_police" name="reglages[police]" type="text" value="{{ $reglages['police'] ?? '' }}" class="w-full px-3 py-2 border rounded-lg">
+                </div>
+                <div>
+                    <label for="reglages_taille_police" class="block font-semibold mb-1">Taille (points)</label>
+                    <input id="reglages_taille_police" name="reglages[taille_police]" type="number" step="0.5" min="8" max="16" value="{{ $reglages['taille_police'] ?? '' }}" class="w-full px-3 py-2 border rounded-lg">
+                </div>
+                <div>
+                    <label for="reglages_interligne" class="block font-semibold mb-1">Interligne</label>
+                    <input id="reglages_interligne" name="reglages[interligne]" type="number" step="0.05" min="1" max="3" value="{{ $reglages['interligne'] ?? '' }}" class="w-full px-3 py-2 border rounded-lg">
+                </div>
+                <div>
+                    <label for="reglages_numerotation" class="block font-semibold mb-1">Numérotation des titres</label>
+                    <select id="reglages_numerotation" name="reglages[numerotation]" class="w-full px-3 py-2 border rounded-lg">
+                        @foreach (\App\Models\Modele::NUMEROTATIONS as $cle => $libelle)
+                            <option value="{{ $cle }}" @selected(($reglages['numerotation'] ?? '') === $cle)>{{ $libelle }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                @foreach (['marge_haut' => 'Marge du haut (cm)', 'marge_bas' => 'Marge du bas (cm)', 'marge_gauche' => 'Marge de gauche (cm)', 'marge_droite' => 'Marge de droite (cm)'] as $cle => $libelle)
+                    <div>
+                        <label for="reglages_{{ $cle }}" class="block font-semibold mb-1">{{ $libelle }}</label>
+                        <input id="reglages_{{ $cle }}" name="reglages[{{ $cle }}]" type="number" step="0.1" min="1" max="5" value="{{ $reglages[$cle] ?? '' }}" class="w-full px-3 py-2 border rounded-lg">
+                    </div>
+                @endforeach
+                <div class="sm:col-span-2">
+                    <label for="reglages_citations" class="block font-semibold mb-1">Style des citations</label>
+                    <input id="reglages_citations" name="reglages[citations]" type="text" value="{{ $reglages['citations'] ?? '' }}" class="w-full px-3 py-2 border rounded-lg" placeholder="APA (7e édition)">
+                </div>
+            </div>
+        </fieldset>
+
         <div>
             <label for="description" class="block font-bold mb-1">Description</label>
             <textarea id="description" name="description" rows="3" class="w-full px-3 py-2 border rounded-lg">{{ old('description', $modele->description) }}</textarea>

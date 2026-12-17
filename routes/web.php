@@ -12,6 +12,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemandeController;
 use App\Http\Controllers\FicheController;
 use App\Http\Controllers\LetterController;
+use App\Http\Controllers\MemoireController;
 use App\Http\Controllers\ModeleController;
 use App\Http\Controllers\PdfController;
 use Illuminate\Support\Facades\Route;
@@ -65,6 +66,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/letter/{lettre}/modifier', [LetterController::class, 'edit'])->name('letter.edit');
     Route::put('/letter/{lettre}', [LetterController::class, 'update'])->name('letter.update');
     Route::get('/letter/{lettre}/pdf', [LetterController::class, 'pdf'])->name('letter.pdf');
+
+    // Mémoire : page de garde et squelette Word, au format du modèle choisi
+    Route::get('/memoire/nouveau', [MemoireController::class, 'create'])->name('memoire.create');
+    Route::post('/memoire', [MemoireController::class, 'store'])->name('memoire.store');
+    Route::get('/memoire/{memoire}/modifier', [MemoireController::class, 'edit'])->name('memoire.edit');
+    Route::put('/memoire/{memoire}', [MemoireController::class, 'update'])->name('memoire.update');
+    Route::get('/memoire/{memoire}/word', [MemoireController::class, 'word'])->name('memoire.word');
 
     // Secrétariat et administrateur
     Route::middleware('role:secretariat,admin')->group(function () {
