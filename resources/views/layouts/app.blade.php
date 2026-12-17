@@ -22,5 +22,10 @@
 
         @yield('content')
     </div>
+
+    <footer class="container mx-auto px-4 pb-8 text-sm text-gray-500">
+        e-CV · Techné, Ouagadougou ·
+        <a href="{{ route('donnees') }}" class="hover:underline">Données personnelles</a>
+    </footer>
 </body>
 </html>

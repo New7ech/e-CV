@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\Demande;
 use App\Models\Historique;
 use App\Models\Modele;
+use App\Notifications\Avertir;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -103,6 +104,8 @@ class DemandeController extends Controller
             $demande
         );
 
+        Avertir::nouvelleDemande($demande, $user);
+
         // Celui qui rédige passe directement à la rédaction.
         if ($user->can('write', $demande)) {
             return redirect($this->writeUrl($demande));
@@ -154,6 +157,7 @@ class DemandeController extends Controller
         $this->authorize('changeStatus', [$demande, $data['statut']]);
 
         $avant = $demande->statutLabel();
+        $change = $demande->statut !== $data['statut'];
         $demande->statut = $data['statut'];
         $demande->save();
 
@@ -164,6 +168,10 @@ class DemandeController extends Controller
             $demande->client,
             $demande
         );
+
+        if ($change) {
+            Avertir::changementEtat($demande, $request->user(), $data['commentaire'] ?? null);
+        }
 
         return redirect()->route('demandes.show', $demande)->with('status', 'État mis à jour : '.$demande->statutLabel().'.');
     }

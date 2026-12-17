@@ -107,3 +107,22 @@ php artisan test --filter=libreoffice
 ```
 
 Le test fait une vraie conversion et vérifie que les listes et le sommaire ont leurs numéros de page. Il est sauté si LibreOffice n'est pas installé.
+
+## Paiement
+
+Les prix se règlent dans **Administrateur › Tarifs** (vide = à fixer, 0 = gratuit). Avant paiement, le client voit un aperçu marqué « non payé ».
+
+- **Au comptoir** : sur la page de la demande, « Encaisser au comptoir ».
+- **En ligne** (Orange Money, Moov Money) : le service est choisi par `PAIEMENT_PILOTE` dans `.env`. La valeur `test` (par défaut) ne fait circuler aucun argent : le client choisit « réussi » ou « échoué » sur une page de test. Elle est coupée en production (`APP_ENV=production`).
+
+Pour brancher un vrai service : écrire une classe qui respecte `App\Paiement\PiloteDePaiement`, l'ajouter dans `config/paiement.php` et mettre son nom dans `PAIEMENT_PILOTE`. L'adresse à donner au service pour ses avis de paiement est `https://<votre-domaine>/paiements/notification/<nom-du-pilote>`.
+
+## E-mails de suivi
+
+Le secrétariat reçoit un e-mail à chaque nouvelle demande d'un client ; le client en reçoit un quand son document est à relire, terminé ou livré. Un e-mail qui ne part pas ne bloque jamais la page (l'erreur va dans `storage/logs`).
+
+En local, `MAIL_MAILER=log` écrit les e-mails dans `storage/logs/laravel.log`. Pour de vrais envois, renseigner dans `.env` le serveur de courrier (`MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`) et l'expéditeur (`MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`). `MAIL_FROM_ADDRESS` est aussi l'adresse de contact affichée sur la page « Données personnelles ».
+
+## Données personnelles
+
+La page `/donnees-personnelles` dit ce qu'e-CV garde et pourquoi. Le client supprime son compte dans **Mon compte** : ses documents, sa fiche et leur historique sont effacés ; les paiements restent pour la comptabilité, sans nom ni numéro de téléphone.

@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\ClientController;
+use App\Http\Controllers\CompteController;
 use App\Http\Controllers\CvController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemandeController;
@@ -26,6 +27,9 @@ Route::get('/', function () {
         'modeles' => \App\Models\Modele::actifs()->ofType(\App\Models\Modele::TYPE_CV)->ordered()->get(),
     ]);
 });
+
+// Ce que nous faisons des données personnelles, visible sans compte
+Route::get('/donnees-personnelles', [CompteController::class, 'donnees'])->name('donnees');
 
 // Galerie des modèles, visible sans compte
 Route::get('/modeles', [ModeleController::class, 'index'])->name('modeles.index');
@@ -48,6 +52,10 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/deconnexion', [LoginController::class, 'destroy'])->name('logout');
+
+    // Mon compte : informations et suppression du compte (client)
+    Route::get('/compte', [CompteController::class, 'show'])->name('compte.show');
+    Route::delete('/compte', [CompteController::class, 'destroy'])->name('compte.destroy');
 
     // Tableau de bord : « Mes documents » pour le client, liste des clients pour le secrétariat
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');

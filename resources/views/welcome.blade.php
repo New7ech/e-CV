@@ -16,6 +16,9 @@
     <body class="bg-gray-100">
         @include('layouts.nav')
         <div class="container mx-auto px-4">
+            @if (session('status'))
+                <div class="mt-6 rounded-lg bg-green-100 text-green-800 px-4 py-3">{{ session('status') }}</div>
+            @endif
             <header class="py-12 text-center">
                 <h1 class="text-4xl font-bold text-gray-800">Créez un CV professionnel en quelques minutes</h1>
                 <p class="mt-4 text-lg text-gray-600">Notre outil simple et intuitif vous guide à chaque étape.</p>
@@ -40,5 +43,8 @@
                 <p>&copy; {{ date('Y') }} Générateur de CV. Tous droits réservés.</p>
             </footer>
         </div>
+        <footer class="container mx-auto px-4 pb-8 text-sm text-gray-500">
+            e-CV · Techné, Ouagadougou · <a href="{{ route('donnees') }}" class="hover:underline">Données personnelles</a>
+        </footer>
     </body>
 </html>
