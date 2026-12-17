@@ -29,6 +29,7 @@
                 @if ($document)
                     @php($estLettre = $demande->type_document === \App\Models\Modele::TYPE_LETTRE)
                     @php($estMemoire = $demande->type_document === \App\Models\Modele::TYPE_MEMOIRE)
+                    @php($complet = \App\Paiement\Acces::complet($user, $document))
                     <p class="mb-4">
                         @if ($estLettre)
                             Lettre pour {{ $document->entreprise }} ({{ $document->poste }})
@@ -43,13 +44,18 @@
                         @if ($estMemoire)
                             <a class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded"
                                href="{{ route('memoire.redaction', $document) }}">Rédiger les chapitres</a>
-                            <a class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-2 px-4 rounded"
-                               href="{{ route('memoire.word', $document) }}">Télécharger le Word</a>
-                            <a class="bg-red-700 hover:bg-red-800 text-white font-bold py-2 px-4 rounded"
-                               href="{{ route('memoire.pdf', $document) }}">Télécharger le PDF</a>
+                            @if ($complet)
+                                <a class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-2 px-4 rounded"
+                                   href="{{ route('memoire.word', $document) }}">Télécharger le Word</a>
+                                <a class="bg-red-700 hover:bg-red-800 text-white font-bold py-2 px-4 rounded"
+                                   href="{{ route('memoire.pdf', $document) }}">Télécharger le PDF</a>
+                            @else
+                                <a class="bg-red-700 hover:bg-red-800 text-white font-bold py-2 px-4 rounded"
+                                   href="{{ route('memoire.pdf', $document) }}">Voir l'aperçu PDF</a>
+                            @endif
                         @else
                             <a target="_blank" class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-2 px-4 rounded"
-                               href="{{ $estLettre ? route('letter.pdf', $document) : route('cv.pdf', ['cv' => $document, 'template' => $document->template]) }}">Voir le PDF</a>
+                               href="{{ $estLettre ? route('letter.pdf', $document) : route('cv.pdf', ['cv' => $document, 'template' => $document->template]) }}">{{ $complet ? 'Voir le PDF' : 'Voir l\'aperçu PDF' }}</a>
                         @endif
                         @can('update', $document)
                             <a class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
@@ -89,6 +95,8 @@
         </div>
 
         <aside class="space-y-6">
+            @include('demandes.paiement')
+
             <section class="bg-white rounded-lg shadow-lg p-6">
                 <h2 class="text-xl font-bold mb-4">État</h2>
 

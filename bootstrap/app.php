@@ -15,6 +15,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \App\Http\Middleware\EnsureUserHasRole::class,
         ]);
 
+        // Les avis du service de paiement arrivent sans session ni jeton CSRF :
+        // c'est le pilote qui vérifie qu'ils sont authentiques.
+        $middleware->validateCsrfTokens(except: ['paiements/notification/*']);
+
         // Le texte d'un mémoire arrive de l'éditeur en morceaux : une espace en fin
         // de morceau ou un retour à la ligne seul comptent, il ne faut ni les couper
         // ni les changer en null.

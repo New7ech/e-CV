@@ -7,6 +7,7 @@ use App\Models\Demande;
 use App\Models\Memoire;
 use App\Models\Modele;
 use App\Models\User;
+use App\Paiement\Paiements;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -19,6 +20,19 @@ use ZipArchive;
 class MemoireTest extends TestCase
 {
     use RefreshDatabase;
+
+    /**
+     * Le mémoire payé au comptoir : le client a alors le Word.
+     */
+    private function payer(Memoire $memoire): void
+    {
+        app(Paiements::class)->encaisserAuComptoir(
+            Demande::pourDocument($memoire->fresh()),
+            25000,
+            null,
+            User::factory()->secretariat()->create(),
+        );
+    }
 
     private function modeleUjkz(): Modele
     {
@@ -109,6 +123,11 @@ class MemoireTest extends TestCase
         $this->assertCount(1, $memoire->membresJury(), 'Les lignes de jury vides ne sont pas gardées.');
 
         $this->actingAs($user)->get(route('demandes.show', $demande))->assertOk()
+            ->assertSee("Voir l'aperçu PDF", false)
+            ->assertDontSee(route('memoire.word', $memoire));
+
+        $this->payer($memoire);
+        $this->actingAs($user)->get(route('demandes.show', $demande))->assertOk()
             ->assertSee('Télécharger le Word')
             ->assertSee(route('memoire.word', $memoire));
         $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertSee('décentralisation à Koudougou');
@@ -119,6 +138,7 @@ class MemoireTest extends TestCase
         $user = User::factory()->client()->create();
         $this->actingAs($user)->post(route('memoire.store'), $this->payload());
         $memoire = Memoire::firstOrFail();
+        $this->payer($memoire);
 
         $response = $this->actingAs($user)->get(route('memoire.word', $memoire));
         $response->assertOk()->assertDownload('memoire-ouedraogo-awa.docx');
@@ -238,11 +258,13 @@ class MemoireTest extends TestCase
 
         $this->assertSame('Titre 3', $memoire->fresh()->titre);
         $this->actingAs($user)->get(route('memoire.edit', $memoire))->assertForbidden();
+        $this->payer($memoire);
         $this->actingAs($user)->get(route('memoire.word', $memoire))->assertOk();
 
         $agent = User::factory()->secretariat()->create();
         $this->actingAs($agent)->put(route('memoire.update', $memoire), $this->payload(['titre' => 'Par le secrétariat']))
-            ->assertRedirect(route('clients.show', $memoire->client_id));
+            // Le paiement a rattaché le mémoire à une demande : on y revient.
+            ->assertRedirect(route('demandes.show', $memoire->fresh()->demande));
         $this->assertSame('Par le secrétariat', $memoire->fresh()->titre);
     }
 

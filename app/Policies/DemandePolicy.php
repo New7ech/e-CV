@@ -44,6 +44,22 @@ class DemandePolicy
             && $demande->statut !== Demande::STATUT_LIVRE;
     }
 
+    /**
+     * Payer en ligne : le client, pour ses propres demandes.
+     */
+    public function payer(User $user, Demande $demande): bool
+    {
+        return $this->owns($user, $demande);
+    }
+
+    /**
+     * Encaisser au comptoir : le secrétariat.
+     */
+    public function encaisser(User $user, Demande $demande): bool
+    {
+        return $user->isStaff();
+    }
+
     private function owns(User $user, Demande $demande): bool
     {
         return $user->isClient()
