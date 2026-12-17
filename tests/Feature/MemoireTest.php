@@ -265,7 +265,7 @@ class MemoireTest extends TestCase
         $this->actingAs($agent)->get(route('memoire.create'))->assertRedirect(route('clients.index'));
         $this->actingAs($agent)->get(route('memoire.create', ['client' => $client->id]))->assertOk()->assertSee('Issa Sawadogo');
         $this->actingAs($agent)->post(route('memoire.store'), $this->payload(['client_id' => $client->id, 'auteur' => 'Issa Sawadogo']))
-            ->assertRedirect(route('memoire.edit', Memoire::firstOrFail()));
+            ->assertRedirect(route('memoire.redaction', Memoire::firstOrFail()));
 
         $this->assertSame($client->id, Memoire::firstOrFail()->client_id);
         $this->actingAs($agent)->get(route('clients.show', $client))->assertOk()->assertSee('décentralisation à Koudougou');

@@ -140,8 +140,12 @@
 
                 <section>
                     <h2 class="text-xl font-bold border-b pb-2 mb-4">Plan des chapitres</h2>
-                    <p class="text-sm text-gray-600 mb-2">Un chapitre par ligne. Une ligne qui commence par « - » est une section du chapitre au-dessus. L'introduction, la conclusion, la bibliographie et les annexes sont ajoutées d'office.</p>
-                    <textarea id="plan" name="plan" rows="10" class="{{ $input }} font-mono text-sm">{{ $field('plan') }}</textarea>
+                    @if ($memoire && $memoire->redactionCommencee())
+                        <p class="text-gray-700">La rédaction a commencé : les chapitres s'ajoutent, se renomment et se déplacent dans la page <a href="{{ route('memoire.redaction', $memoire) }}" class="text-blue-600 underline">Rédaction</a>.</p>
+                    @else
+                        <p class="text-sm text-gray-600 mb-2">Un chapitre par ligne. Une ligne qui commence par « - » est une section du chapitre au-dessus. L'introduction, la conclusion, la bibliographie et les annexes sont ajoutées d'office. Ce plan crée les chapitres la première fois que vous ouvrez la rédaction.</p>
+                        <textarea id="plan" name="plan" rows="10" class="{{ $input }} font-mono text-sm">{{ $field('plan') }}</textarea>
+                    @endif
                 </section>
 
                 <div class="text-center">
@@ -152,6 +156,7 @@
 
         <aside class="lg:w-1/3 w-full space-y-6">
             @if ($memoire)
+                <a href="{{ route('memoire.redaction', $memoire) }}" class="block text-center bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg">Rédiger les chapitres</a>
                 <a href="{{ route('memoire.word', $memoire) }}" class="block text-center bg-gray-800 hover:bg-gray-900 text-white font-bold py-3 px-6 rounded-lg">Télécharger le Word</a>
             @endif
 

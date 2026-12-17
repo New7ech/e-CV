@@ -13,6 +13,7 @@ use App\Http\Controllers\DemandeController;
 use App\Http\Controllers\FicheController;
 use App\Http\Controllers\LetterController;
 use App\Http\Controllers\MemoireController;
+use App\Http\Controllers\MemoireRedactionController;
 use App\Http\Controllers\ModeleController;
 use App\Http\Controllers\PdfController;
 use Illuminate\Support\Facades\Route;
@@ -73,6 +74,22 @@ Route::middleware('auth')->group(function () {
     Route::get('/memoire/{memoire}/modifier', [MemoireController::class, 'edit'])->name('memoire.edit');
     Route::put('/memoire/{memoire}', [MemoireController::class, 'update'])->name('memoire.update');
     Route::get('/memoire/{memoire}/word', [MemoireController::class, 'word'])->name('memoire.word');
+
+    // Rédaction du mémoire par chapitres
+    Route::controller(MemoireRedactionController::class)->prefix('/memoire/{memoire}')->name('memoire.')->scopeBindings()->group(function () {
+        Route::get('/redaction', 'show')->name('redaction');
+        Route::post('/redaction/session', 'commencer')->name('redaction.commencer');
+        Route::delete('/redaction/session', 'terminer')->name('redaction.terminer');
+        Route::post('/parties', 'ajouterChapitre')->name('parties.store');
+        Route::put('/parties/{partie}', 'sauver')->name('parties.update');
+        Route::post('/parties/{partie}/deplacer', 'deplacer')->name('parties.deplacer');
+        Route::delete('/parties/{partie}', 'supprimer')->name('parties.destroy');
+        Route::post('/images', 'ajouterImage')->name('images.store');
+        Route::get('/images/{fichier}', 'image')->where('fichier', '[A-Za-z0-9]{40}\.(png|jpg)')->name('image');
+        Route::post('/commentaires', 'commenter')->name('commentaires.store');
+        Route::patch('/commentaires/{commentaire}', 'resoudre')->name('commentaires.update');
+        Route::delete('/commentaires/{commentaire}', 'supprimerCommentaire')->name('commentaires.destroy');
+    });
 
     // Secrétariat et administrateur
     Route::middleware('role:secretariat,admin')->group(function () {

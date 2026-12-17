@@ -3,19 +3,28 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasClientEdits;
+use App\Support\Delta;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Mémoire de soutenance d'un client. Premier palier : les informations de
- * la page de garde et le plan des chapitres, d'où l'on tire un fichier Word
- * propre, au format du modèle choisi, à compléter.
+ * Mémoire de soutenance d'un client : les informations de la page de garde,
+ * le plan des chapitres, puis le texte rédigé en ligne partie par partie
+ * (voir MemoirePartie). Le fichier Word sort au format du modèle choisi.
  */
 class Memoire extends Model
 {
     use HasClientEdits;
 
     public const CLIENT_EDIT_LIMIT = Cv::CLIENT_EDIT_LIMIT;
+
+    /**
+     * Une modification du client reste ouverte tant qu'il écrit, et se
+     * ferme après ce nombre de minutes sans enregistrement.
+     */
+    public const SESSION_CLIENT_MINUTES = 120;
 
     /**
      * Rôles proposés pour les membres du jury.
@@ -62,6 +71,7 @@ class Memoire extends Model
         return [
             'date_soutenance' => 'date',
             'jury' => 'array',
+            'redaction_client_jusqua' => 'datetime',
         ];
     }
 
@@ -83,6 +93,91 @@ class Memoire extends Model
     public function demande()
     {
         return $this->hasOne(Demande::class);
+    }
+
+    public function parties()
+    {
+        return $this->hasMany(MemoirePartie::class);
+    }
+
+    public function commentaires()
+    {
+        return $this->hasMany(MemoireCommentaire::class);
+    }
+
+    /**
+     * Les parties dans l'ordre du mémoire.
+     *
+     * @return Collection<int, MemoirePartie>
+     */
+    public function partiesOrdonnees(): Collection
+    {
+        return $this->parties->sortBy(fn (MemoirePartie $partie) => $partie->rang())->values();
+    }
+
+    /**
+     * Les chapitres rédigés, dans l'ordre.
+     *
+     * @return Collection<int, MemoirePartie>
+     */
+    public function chapitresRediges(): Collection
+    {
+        return $this->partiesOrdonnees()->filter->isChapitre()->values();
+    }
+
+    public function redactionCommencee(): bool
+    {
+        return $this->parties()->exists();
+    }
+
+    /**
+     * Crée les parties à rédiger la première fois qu'on ouvre la rédaction :
+     * les pièces liminaires, l'introduction, un chapitre par chapitre du plan
+     * (avec ses sections comme titres), la conclusion et les annexes.
+     */
+    public function preparerRedaction(): void
+    {
+        DB::transaction(function () {
+            if ($this->parties()->lockForUpdate()->exists()) {
+                return;
+            }
+
+            $chapitres = $this->chapitres() ?: [['titre' => 'Premier chapitre', 'sections' => []]];
+
+            foreach (array_keys(MemoirePartie::TYPES) as $type) {
+                if ($type === MemoirePartie::TYPE_CHAPITRE) {
+                    foreach ($chapitres as $i => $chapitre) {
+                        $partie = new MemoirePartie(['type' => $type, 'titre' => $chapitre['titre'], 'ordre' => $i + 1]);
+                        $partie->setOps(Delta::depuisSections($chapitre['sections']));
+                        $this->parties()->save($partie);
+                    }
+
+                    continue;
+                }
+
+                $partie = new MemoirePartie(['type' => $type, 'ordre' => 0]);
+                $partie->setOps([['insert' => "\n"]]);
+                $this->parties()->save($partie);
+            }
+        });
+
+        $this->unsetRelation('parties');
+    }
+
+    /**
+     * Le client a-t-il une modification ouverte en ce moment ?
+     */
+    public function sessionClientActive(): bool
+    {
+        return $this->redaction_client_jusqua !== null && $this->redaction_client_jusqua->isFuture();
+    }
+
+    /**
+     * Garde la modification du client ouverte pour la durée prévue.
+     */
+    public function prolongerSessionClient(): void
+    {
+        $this->redaction_client_jusqua = now()->addMinutes(self::SESSION_CLIENT_MINUTES);
     }
 
     /**

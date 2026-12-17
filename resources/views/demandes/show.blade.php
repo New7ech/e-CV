@@ -41,6 +41,8 @@
                     </p>
                     <div class="flex flex-wrap gap-3">
                         @if ($estMemoire)
+                            <a class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded"
+                               href="{{ route('memoire.redaction', $document) }}">Rédiger les chapitres</a>
                             <a class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-2 px-4 rounded"
                                href="{{ route('memoire.word', $document) }}">Télécharger le Word</a>
                         @else
@@ -49,7 +51,7 @@
                         @endif
                         @can('update', $document)
                             <a class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-                               href="{{ $estLettre ? route('letter.edit', $document) : ($estMemoire ? route('memoire.edit', $document) : route('cv.edit', $document)) }}">Modifier</a>
+                               href="{{ $estLettre ? route('letter.edit', $document) : ($estMemoire ? route('memoire.edit', $document) : route('cv.edit', $document)) }}">{{ $estMemoire ? 'Page de garde' : 'Modifier' }}</a>
                         @endcan
                         @if ($demande->type_document === \App\Models\Modele::TYPE_CV && ($user->isStaff() || $demande->mode === \App\Models\Demande::MODE_CLIENT))
                             <a class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded"
