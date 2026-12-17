@@ -8,6 +8,8 @@ use App\Models\Historique;
 use App\Models\Memoire;
 use App\Models\Modele;
 use App\Support\MemoireWord;
+use App\Support\WordEnPdf;
+use App\Support\WordEnPdfException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -199,6 +201,32 @@ class MemoireController extends Controller
 
         return response()->download($path, $memoire->nomFichier(), [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ])->deleteFileAfterSend();
+    }
+
+    /**
+     * Le même mémoire en PDF : le fichier Word converti par LibreOffice, avec
+     * le sommaire, la table des matières et les listes déjà remplis.
+     */
+    public function pdf(Memoire $memoire, WordEnPdf $convertisseur)
+    {
+        $this->authorize('view', $memoire);
+
+        $memoire->load('modele');
+        $docx = (new MemoireWord($memoire))->saveTemporary();
+
+        try {
+            $pdf = $convertisseur->convertir($docx);
+        } catch (WordEnPdfException $e) {
+            return back()->with('erreur', $e->installation
+                ? 'L\'export PDF n\'est pas encore installé sur ce serveur : téléchargez le Word en attendant.'
+                : 'La conversion en PDF n\'a pas abouti. Réessayez dans un instant, ou téléchargez le Word.');
+        } finally {
+            @unlink($docx);
+        }
+
+        return response()->download($pdf, preg_replace('/\.docx$/i', '.pdf', $memoire->nomFichier()), [
+            'Content-Type' => 'application/pdf',
         ])->deleteFileAfterSend();
     }
 

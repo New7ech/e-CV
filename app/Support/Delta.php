@@ -33,6 +33,8 @@ class Delta
         'list' => ['ordered', 'bullet'],
         'align' => ['center', 'right', 'justify'],
         'blockquote' => [true],
+        // Légende numérotée d'un tableau ou d'une figure (listes des tableaux et des figures).
+        'legende' => ['tableau', 'figure'],
     ];
 
     /**
@@ -126,6 +128,11 @@ class Delta
             if (isset($attributs[$nom]) && in_array($attributs[$nom], $valeurs, true)) {
                 $gardes[$nom] = $attributs[$nom];
             }
+        }
+
+        // Une légende reste une ligne simple, centrée par le Word.
+        if (isset($gardes['legende'])) {
+            unset($gardes['header'], $gardes['list'], $gardes['blockquote'], $gardes['align']);
         }
 
         return $gardes;

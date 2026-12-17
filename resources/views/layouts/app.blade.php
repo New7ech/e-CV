@@ -16,6 +16,9 @@
         @if (session('status'))
             <div class="mb-6 rounded-lg bg-green-100 text-green-800 px-4 py-3">{{ session('status') }}</div>
         @endif
+        @if (session('erreur'))
+            <div class="mb-6 rounded-lg bg-red-100 text-red-800 px-4 py-3">{{ session('erreur') }}</div>
+        @endif
 
         @yield('content')
     </div>

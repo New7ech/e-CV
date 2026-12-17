@@ -12,6 +12,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemandeController;
 use App\Http\Controllers\FicheController;
 use App\Http\Controllers\LetterController;
+use App\Http\Controllers\MemoireBibliographieController;
 use App\Http\Controllers\MemoireController;
 use App\Http\Controllers\MemoireRedactionController;
 use App\Http\Controllers\ModeleController;
@@ -74,6 +75,15 @@ Route::middleware('auth')->group(function () {
     Route::get('/memoire/{memoire}/modifier', [MemoireController::class, 'edit'])->name('memoire.edit');
     Route::put('/memoire/{memoire}', [MemoireController::class, 'update'])->name('memoire.update');
     Route::get('/memoire/{memoire}/word', [MemoireController::class, 'word'])->name('memoire.word');
+    Route::get('/memoire/{memoire}/pdf', [MemoireController::class, 'pdf'])->name('memoire.pdf');
+
+    Route::controller(MemoireBibliographieController::class)->prefix('/memoire/{memoire}/bibliographie')->name('memoire.')->scopeBindings()->group(function () {
+        Route::get('/', 'index')->name('bibliographie');
+        Route::post('/', 'store')->name('references.store');
+        Route::put('/{reference}', 'update')->name('references.update');
+        Route::delete('/{reference}', 'destroy')->name('references.destroy');
+        Route::post('/{reference}/deplacer', 'deplacer')->name('references.deplacer');
+    });
 
     // Rédaction du mémoire par chapitres
     Route::controller(MemoireRedactionController::class)->prefix('/memoire/{memoire}')->name('memoire.')->scopeBindings()->group(function () {

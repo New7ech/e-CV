@@ -45,6 +45,8 @@
                                href="{{ route('memoire.redaction', $document) }}">Rédiger les chapitres</a>
                             <a class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-2 px-4 rounded"
                                href="{{ route('memoire.word', $document) }}">Télécharger le Word</a>
+                            <a class="bg-red-700 hover:bg-red-800 text-white font-bold py-2 px-4 rounded"
+                               href="{{ route('memoire.pdf', $document) }}">Télécharger le PDF</a>
                         @else
                             <a target="_blank" class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-2 px-4 rounded"
                                href="{{ $estLettre ? route('letter.pdf', $document) : route('cv.pdf', ['cv' => $document, 'template' => $document->template]) }}">Voir le PDF</a>

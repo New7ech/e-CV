@@ -101,6 +101,11 @@ class Memoire extends Model
         return $this->hasMany(MemoirePartie::class);
     }
 
+    public function references()
+    {
+        return $this->hasMany(MemoireReference::class);
+    }
+
     public function commentaires()
     {
         return $this->hasMany(MemoireCommentaire::class);

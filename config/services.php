@@ -28,6 +28,17 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // Export PDF des mémoires : LibreOffice convertit le fichier Word (voir le README).
+    'libreoffice' => [
+        // Le programme soffice (soffice.exe sous Windows), ou son chemin complet.
+        'binary' => env('LIBREOFFICE_BINARY', 'soffice'),
+        // Un Python qui connaît le module « uno » : python3 avec python3-uno sous Linux,
+        // ou le program\\python.exe livré avec LibreOffice sous Windows.
+        'python' => env('LIBREOFFICE_PYTHON', 'python3'),
+        // Durée maximale d'une conversion, en secondes.
+        'timeout' => (int) env('LIBREOFFICE_TIMEOUT', 180),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
