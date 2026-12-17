@@ -6,6 +6,7 @@ use App\Http\Controllers\MemoireRedactionController;
 use App\Models\Memoire;
 use App\Models\MemoirePartie;
 use PhpOffice\PhpWord\Element\Section;
+use PhpOffice\PhpWord\Element\TextRun;
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
 use PhpOffice\PhpWord\Settings;
@@ -25,6 +26,9 @@ use PhpOffice\PhpWord\Style\TOC;
  *
  * Les titres utilisent les vrais styles « Titre 1, 2, 3 » de Word : le sommaire
  * et la table des matières se remplissent quand on met à jour les champs.
+ * Les légendes « Tableau n » et « Figure n » alimentent de la même façon les
+ * listes des tableaux et des figures (voir DocxRetouche). La bibliographie
+ * reprend les références saisies, au style du modèle (voir Bibliographie).
  *
  * Une fois la rédaction en ligne commencée, chaque partie reprend le texte
  * rédigé (voir DeltaWord) ; une partie encore vide garde sa consigne en gris.
@@ -40,6 +44,14 @@ class MemoireWord
     private array $reglages;
 
     private DeltaWord $texte;
+
+    /**
+     * Les listes des tableaux et des figures à poser après l'écriture :
+     * repère du paragraphe => étiquette des légendes (« Tableau », « Figure »).
+     *
+     * @var array<string, string>
+     */
+    private array $listes = [];
 
     public function __construct(private readonly Memoire $memoire)
     {
@@ -71,8 +83,12 @@ class MemoireWord
      */
     public function saveTemporary(): string
     {
-        $path = tempnam(sys_get_temp_dir(), 'memoire-').'.docx';
+        $temporaire = tempnam(sys_get_temp_dir(), 'memoire-');
+        $path = $temporaire.'.docx';
+        @unlink($temporaire);
         IOFactory::createWriter($this->build(), 'Word2007')->save($path);
+
+        DocxRetouche::appliquer($path, $this->listes, self::cm($this->largeurUtile()));
 
         return $path;
     }
@@ -291,11 +307,18 @@ class MemoireWord
         $this->titreLiminaire($section, 'Sommaire');
         $section->addTOC(['size' => (float) $this->reglages['taille_police']], ['tabLeader' => TOC::TAB_LEADER_DOT], 1, 2);
 
-        $this->titreLiminaire($section, 'Liste des tableaux');
-        $this->aCompleter($section, '[Dans Word : Références > Insérer une table des illustrations, légende « Tableau »]');
+        foreach (DeltaWord::ETIQUETTES_LEGENDE as $type => $etiquette) {
+            $this->titreLiminaire($section, $type === 'tableau' ? 'Liste des tableaux' : 'Liste des figures');
 
-        $this->titreLiminaire($section, 'Liste des figures');
-        $this->aCompleter($section, '[Dans Word : Références > Insérer une table des illustrations, légende « Figure »]');
+            if ($this->aDesLegendes($type)) {
+                // Un paragraphe repère, remplacé par une vraie liste Word (champ TOC \c) après l'écriture.
+                $repere = 'ECV-LISTE-'.bin2hex(random_bytes(8));
+                $this->listes[$repere] = $etiquette;
+                $section->addText($repere);
+            } else {
+                $this->aCompleter($section, '[Ajoutez des légendes « '.$etiquette.' » dans la rédaction : la liste se remplit toute seule]');
+            }
+        }
 
         foreach (['resume', 'abstract'] as $type) {
             $this->titreLiminaire($section, MemoirePartie::TYPES[$type]);
@@ -418,10 +441,69 @@ class MemoireWord
         }
     }
 
+    /**
+     * Le texte rédigé contient-il au moins une légende de ce type ?
+     */
+    private function aDesLegendes(string $type): bool
+    {
+        foreach ($this->memoire->parties as $partie) {
+            foreach ($partie->ops() as $op) {
+                if (($op['attributes']['legende'] ?? null) === $type) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private function bibliographie(Section $section): void
     {
         $section->addTitle('Bibliographie', 1);
-        $this->aCompleter($section, '[Références classées par ordre alphabétique des auteurs, au style '.$this->reglages['citations'].']');
+
+        $style = Bibliographie::pourModele((string) $this->reglages['citations']);
+        $references = $style->trier($this->memoire->references);
+
+        if ($references->isEmpty()) {
+            $this->aCompleter($section, $style->estIeee()
+                ? '[Références numérotées dans l\'ordre où elles sont citées, au style '.$this->reglages['citations'].']'
+                : '[Références classées par ordre alphabétique des auteurs, au style '.$this->reglages['citations'].']');
+
+            return;
+        }
+
+        if ($style->estIeee()) {
+            // Numéro à gauche, référence à droite : un tableau sans bordure aligne les deux colonnes.
+            $largeur = $this->largeurUtile();
+            $table = $section->addTable(['cellMargin' => 0, 'width' => self::cm($largeur)]);
+            foreach ($references as $i => $reference) {
+                $table->addRow();
+                $table->addCell(self::cm(1.2))->addText('['.($i + 1).']', null, ['alignment' => Jc::START, 'spaceAfter' => self::pt(6)]);
+                $this->entreeBibliographique($table->addCell(self::cm($largeur - 1.2), ['noWrap' => false])
+                    ->addTextRun(['alignment' => Jc::START, 'spaceAfter' => self::pt(6)]), $style->entree($reference));
+            }
+
+            return;
+        }
+
+        foreach ($references as $reference) {
+            // Retrait suspendu de 1,27 cm, comme le demande l'APA.
+            $this->entreeBibliographique($section->addTextRun([
+                'alignment' => Jc::START,
+                'indentation' => ['left' => self::cm(1.27), 'hanging' => self::cm(1.27)],
+                'spaceAfter' => self::pt(6),
+            ]), $style->entree($reference));
+        }
+    }
+
+    /**
+     * @param  list<array{0: string, 1: bool}>  $morceaux
+     */
+    private function entreeBibliographique(TextRun $run, array $morceaux): void
+    {
+        foreach ($morceaux as [$texte, $italique]) {
+            $run->addText($texte, $italique ? ['italic' => true] : null);
+        }
     }
 
     /**

@@ -19,6 +19,9 @@
         .redaction .ql-editor table { margin: .5em 0; }
         .redaction .ql-editor table td { border: 1px solid #6b7280; padding: 4px 6px; min-width: 3rem; }
         .redaction .ql-editor img { display: inline-block; max-width: 100%; }
+        .redaction .ql-editor .ql-legende-tableau, .redaction .ql-editor .ql-legende-figure { text-align: center; font-style: italic; color: #374151; }
+        .redaction .ql-editor .ql-legende-tableau::before { content: "Tableau … : "; font-weight: 600; }
+        .redaction .ql-editor .ql-legende-figure::before { content: "Figure … : "; font-weight: 600; }
         .redaction .ql-editor.ql-blank::before { font-style: normal; color: #9ca3af; left: 2rem; right: 2rem; }
         .outil { padding: .25rem .5rem; border-radius: .375rem; font-size: .875rem; }
         .outil:hover { background: #f3f4f6; }
@@ -69,6 +72,7 @@
                     <a href="{{ route('memoire.edit', $memoire) }}" @click.prevent="aller($el.href)" class="bg-white border hover:bg-gray-50 text-gray-800 font-semibold py-2 px-4 rounded-lg">Page de garde</a>
                 @endcan
                 <a href="{{ route('memoire.word', $memoire) }}" @click.prevent="aller($el.href)" class="bg-gray-800 hover:bg-gray-900 text-white font-semibold py-2 px-4 rounded-lg">Télécharger le Word</a>
+                <a href="{{ route('memoire.pdf', $memoire) }}" @click.prevent="aller($el.href)" class="bg-red-700 hover:bg-red-800 text-white font-semibold py-2 px-4 rounded-lg" title="La conversion prend quelques secondes">PDF</a>
             </div>
         </header>
 
@@ -121,6 +125,13 @@
                                 </li>
                             @endforeach
                         </ul>
+                        @if ($groupe === 'Fin du mémoire')
+                            <a href="{{ route('memoire.bibliographie', $memoire) }}" @click.prevent="aller($el.href)"
+                               class="mt-0.5 flex items-center justify-between gap-2 rounded px-2 py-1 hover:bg-gray-100">
+                                <span>Bibliographie</span>
+                                <span class="text-xs text-gray-400">{{ $memoire->references_count ?? $memoire->references()->count() }} réf.</span>
+                            </a>
+                        @endif
                     </div>
                 @endforeach
 
@@ -168,6 +179,8 @@
                             <button type="button" class="outil" :class="{ actif: formats.list === 'ordered' }" @mousedown.prevent="ligne('list', 'ordered')" title="Liste numérotée">1. Liste</button>
                             <button type="button" class="outil" :class="{ actif: formats.align === 'center' }" @mousedown.prevent="ligne('align', 'center')" title="Centrer">Centrer</button>
                             <button type="button" class="outil" :class="{ actif: formats.blockquote }" @mousedown.prevent="ligne('blockquote', true)" title="Citation en retrait">Citation</button>
+                            <button type="button" class="outil" :class="{ actif: formats.legende === 'tableau' }" @mousedown.prevent="ligne('legende', 'tableau')" title="Légende d'un tableau, à placer au-dessus du tableau : numérotée dans le Word et reprise dans la liste des tableaux">Légende tableau</button>
+                            <button type="button" class="outil" :class="{ actif: formats.legende === 'figure' }" @mousedown.prevent="ligne('legende', 'figure')" title="Légende d'une figure ou d'une image, à placer sous l'image : numérotée dans le Word et reprise dans la liste des figures">Légende figure</button>
                             <span class="mx-1 h-5 border-l"></span>
                             <button type="button" class="outil" @mousedown.prevent="choisirImage()" title="Ajouter une image JPG ou PNG">Image</button>
                             <input type="file" accept="image/png,image/jpeg" class="hidden" x-ref="fichier" @change="envoyerImages(null, $event.target.files); $event.target.value = ''">
@@ -222,7 +235,7 @@
                         </form>
                     </div>
                 @endif
-                <p class="text-sm text-gray-500">Les titres « Section » et « Sous-section » se numérotent tout seuls et forment le sommaire du fichier Word.</p>
+                <p class="text-sm text-gray-500">Les titres « Section » et « Sous-section » se numérotent tout seuls et forment le sommaire du fichier Word. Les légendes de tableaux et de figures se numérotent de même dans tout le mémoire et forment leurs listes.</p>
             </main>
 
             {{-- Commentaires de relecture --}}
@@ -317,11 +330,18 @@
                 init() {
                     const Delta = Quill.import('delta');
 
+                    // Légendes de tableaux et de figures : une ligne marquée par une classe.
+                    const Parchment = Quill.import('parchment');
+                    Quill.register(new Parchment.ClassAttributor('legende', 'ql-legende', {
+                        scope: Parchment.Scope.BLOCK,
+                        whitelist: ['tableau', 'figure'],
+                    }), true);
+
                     quill = new Quill(this.$refs.editeur, {
                         theme: 'snow',
                         readOnly: !this.peutRediger,
                         placeholder: this.peutRediger ? config.consigne : '',
-                        formats: ['bold', 'italic', 'underline', 'script', 'header', 'list', 'align', 'blockquote', 'image', 'table'],
+                        formats: ['bold', 'italic', 'underline', 'script', 'header', 'list', 'align', 'blockquote', 'image', 'table', 'legende'],
                         modules: {
                             toolbar: false,
                             table: true,
@@ -539,7 +559,13 @@
                 ligne(nom, valeur) {
                     const zone = this.zone();
                     const actuel = quill.getFormat(zone)[nom];
-                    quill.formatLine(zone.index, zone.length, nom, valeur === false || actuel === valeur ? false : valeur, 'user');
+                    const applique = valeur !== false && actuel !== valeur;
+                    // Une légende est une ligne simple : ni titre, ni liste, ni citation, et inversement.
+                    const exclusifs = nom === 'legende' ? ['header', 'list', 'blockquote'] : (['header', 'list', 'blockquote'].includes(nom) ? ['legende'] : []);
+                    if (applique) {
+                        exclusifs.forEach((autre) => quill.formatLine(zone.index, zone.length, autre, false, 'user'));
+                    }
+                    quill.formatLine(zone.index, zone.length, nom, applique ? valeur : false, 'user');
                     this.formats = quill.getFormat(zone);
                 },
 

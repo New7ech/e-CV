@@ -60,3 +60,50 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
 # e-CV
+
+## Export PDF des mémoires
+
+Le PDF d'un mémoire est son fichier Word converti par **LibreOffice** sur le serveur : les deux fichiers ont donc les mêmes pages. Avant la conversion, LibreOffice remplit le sommaire, la table des matières, les listes des tableaux et des figures et les numéros des légendes.
+
+Sans LibreOffice, tout le reste fonctionne : le bouton PDF affiche seulement « L'export PDF n'est pas encore installé sur ce serveur », et le Word reste téléchargeable.
+
+### Linux (Debian, Ubuntu)
+
+```bash
+sudo apt install libreoffice-writer python3-uno fonts-liberation
+```
+
+`fonts-liberation` donne une police aux mesures identiques à Times New Roman. Pour avoir la vraie Times New Roman, installez aussi `ttf-mscorefonts-installer`.
+
+Les réglages par défaut conviennent (`soffice` et `python3`). L'utilisateur du serveur web (souvent `www-data`) doit pouvoir écrire dans `storage/app/libreoffice`.
+
+### Windows (WAMP, Laragon, XAMPP)
+
+1. Installez LibreOffice depuis libreoffice.org.
+2. Dans le fichier `.env`, indiquez ses deux programmes, en gardant les guillemets :
+
+```dotenv
+LIBREOFFICE_BINARY="C:\Program Files\LibreOffice\program\soffice.exe"
+LIBREOFFICE_PYTHON="C:\Program Files\LibreOffice\program\python.exe"
+```
+
+Le Python livré avec LibreOffice est nécessaire : c'est lui qui connaît le module `uno`.
+
+### Réglages
+
+| Variable | Rôle | Par défaut |
+| --- | --- | --- |
+| `LIBREOFFICE_BINARY` | Programme LibreOffice | `soffice` |
+| `LIBREOFFICE_PYTHON` | Python avec le module `uno` | `python3` |
+| `LIBREOFFICE_TIMEOUT` | Durée maximale d'une conversion, en secondes | `180` |
+
+Après un changement du `.env`, lancez `php artisan config:clear`.
+
+### Vérifier
+
+```bash
+python3 -c "import uno; print('uno ok')"
+php artisan test --filter=libreoffice
+```
+
+Le test fait une vraie conversion et vérifie que les listes et le sommaire ont leurs numéros de page. Il est sauté si LibreOffice n'est pas installé.

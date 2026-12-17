@@ -158,6 +158,8 @@
             @if ($memoire)
                 <a href="{{ route('memoire.redaction', $memoire) }}" class="block text-center bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg">Rédiger les chapitres</a>
                 <a href="{{ route('memoire.word', $memoire) }}" class="block text-center bg-gray-800 hover:bg-gray-900 text-white font-bold py-3 px-6 rounded-lg">Télécharger le Word</a>
+                <a href="{{ route('memoire.pdf', $memoire) }}" class="block text-center bg-red-700 hover:bg-red-800 text-white font-bold py-3 px-6 rounded-lg">Télécharger le PDF</a>
+                <a href="{{ route('memoire.bibliographie', $memoire) }}" class="block text-center bg-white border hover:bg-gray-50 text-gray-800 font-bold py-3 px-6 rounded-lg">Bibliographie</a>
             @endif
 
             <section class="bg-white rounded-lg shadow-lg p-6">

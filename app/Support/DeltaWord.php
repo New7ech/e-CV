@@ -12,7 +12,7 @@ use PhpOffice\PhpWord\SimpleType\Jc;
 /**
  * Écrit dans le fichier Word le texte d'une partie rédigée en ligne :
  * paragraphes, gras/italique/souligné, titres de section et de
- * sous-section, listes, tableaux et images.
+ * sous-section, listes, tableaux, images et légendes numérotées.
  *
  * Les titres de section des chapitres sont numérotés comme dans l'éditeur
  * (1.1., 1.2., 1.2.1.) et utilisent les styles « Titre 2 » et « Titre 3 »
@@ -34,6 +34,9 @@ class DeltaWord
         'right' => Jc::END,
         'justify' => Jc::BOTH,
     ];
+
+    /** Le mot qui ouvre chaque légende, et le nom de sa liste dans Word. */
+    public const ETIQUETTES_LEGENDE = ['tableau' => 'Tableau', 'figure' => 'Figure'];
 
     private int $listes = 0;
 
@@ -114,6 +117,13 @@ class DeltaWord
                 continue;
             }
 
+            if (isset($attributs['legende'])) {
+                $this->legende($conteneur, $attributs['legende'], $ligne['morceaux']);
+                $liste = null;
+
+                continue;
+            }
+
             $style = isset($attributs['blockquote'])
                 ? $this->styleParagraphe($attributs, ['indentation' => ['left' => self::cm(1), 'right' => self::cm(1)], 'lineHeight' => 1.0])
                 : $this->styleParagraphe($attributs);
@@ -158,6 +168,27 @@ class DeltaWord
 
             $run->addText((string) $morceau['texte'], $police ?: null);
         }
+    }
+
+    /**
+     * Une légende « Tableau 1 : … » ou « Figure 1 : … ». Le numéro est un
+     * champ SEQ de Word : il se suit dans tout le mémoire et alimente les
+     * listes des tableaux et des figures.
+     *
+     * @param  list<array>  $morceaux
+     */
+    private function legende(AbstractContainer $conteneur, string $type, array $morceaux): void
+    {
+        $etiquette = self::ETIQUETTES_LEGENDE[$type];
+        $texte = trim(implode('', array_map(fn ($m) => $m['texte'] ?? '', $morceaux)));
+        // Les accolades créent des champs dans un texte « préservé » : on les remplace.
+        $texte = strtr($texte, ['{' => '(', '}' => ')']);
+
+        $conteneur->addPreserveText(
+            $etiquette.' {SEQ '.$etiquette.' \* ARABIC}'.($texte !== '' ? ' : '.$texte : ''),
+            'LegendeTexte',
+            'Legende',
+        );
     }
 
     private function image(TextRun $run, string $url): void
@@ -254,6 +285,15 @@ class DeltaWord
         if ($this->stylesPrets) {
             return;
         }
+
+        $this->word->addFontStyle('LegendeTexte', ['italic' => true]);
+        $this->word->addParagraphStyle('Legende', [
+            'alignment' => Jc::CENTER,
+            'lineHeight' => 1.0,
+            'spaceBefore' => self::pt(6),
+            'spaceAfter' => self::pt(6),
+            'keepNext' => true,
+        ]);
 
         $this->word->addNumberingStyle('ListePuces', [
             'type' => 'singleLevel',

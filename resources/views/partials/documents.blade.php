@@ -68,6 +68,7 @@
                         <a href="{{ route('memoire.edit', $memoire) }}" class="text-gray-700 hover:underline">Page de garde</a>
                     @endcan
                     <a href="{{ route('memoire.word', $memoire) }}" class="text-blue-600 hover:underline">Word</a>
+                    <a href="{{ route('memoire.pdf', $memoire) }}" class="text-red-700 hover:underline">PDF</a>
                 </div>
             </div>
         @empty
