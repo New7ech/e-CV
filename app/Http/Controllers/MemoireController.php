@@ -13,9 +13,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
- * Mémoire, premier palier : on saisit la page de garde et le plan des
- * chapitres, puis on télécharge un fichier Word au format du modèle choisi,
- * prêt à compléter. Les informations connues viennent de la fiche client.
+ * Mémoire : on saisit la page de garde et le plan des chapitres, puis on
+ * rédige en ligne (MemoireRedactionController) et on télécharge le fichier
+ * Word au format du modèle choisi. Les informations connues viennent de la
+ * fiche client.
  */
 class MemoireController extends Controller
 {
@@ -103,13 +104,13 @@ class MemoireController extends Controller
             return $memoire;
         });
 
-        $message = 'Mémoire enregistré. Vous pouvez télécharger le fichier Word.';
+        $message = 'Mémoire enregistré. Vous pouvez rédiger les chapitres ou télécharger le fichier Word.';
 
         if ($demande) {
             return redirect()->route('demandes.show', $demande)->with('status', $message);
         }
 
-        return redirect()->route('memoire.edit', $memoire)->with('status', $message);
+        return redirect()->route('memoire.redaction', $memoire)->with('status', $message);
     }
 
     public function edit(Memoire $memoire)
@@ -144,23 +145,37 @@ class MemoireController extends Controller
         $user = $request->user();
         $data = $this->validated($request, $memoire);
 
-        DB::transaction(function () use ($data, $user, $memoire) {
+        // Une fois la rédaction commencée, les chapitres se gèrent dans la page Rédaction.
+        if ($memoire->redactionCommencee()) {
+            unset($data['plan']);
+        }
+
+        // Pendant une modification ouverte pour la rédaction, rien ne compte en plus.
+        $compte = ! $user->isStaff() && ! $memoire->sessionClientActive();
+
+        DB::transaction(function () use ($data, $user, $memoire, $compte) {
             $memoire->fill($data);
             $this->applyModele($memoire, $data['modele_id']);
 
-            if (! $user->isStaff()) {
+            if ($compte) {
                 $memoire->client_edits_count = (int) $memoire->client_edits_count + 1;
             }
 
             $memoire->save();
 
-            $details = $user->isStaff()
+            // Pendant une modification ouverte, elle compte (une fois) au premier changement.
+            if (! $user->isStaff() && ! $compte) {
+                $memoire->noterEcritureClient();
+                $memoire->save();
+            }
+
+            $details = ! $compte
                 ? 'Mémoire modifié'
                 : 'Mémoire modifié par le client (modification '.$memoire->client_edits_count.' sur '.Memoire::CLIENT_EDIT_LIMIT.')';
             Historique::log($user, 'memoire.modifie', $details, $memoire->client, $memoire);
         });
 
-        $message = $user->isStaff()
+        $message = ! $compte
             ? 'Mémoire enregistré.'
             : 'Mémoire enregistré. Il vous reste '.$memoire->clientEditsRemaining().' modification(s).';
 

@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Http\Controllers\MemoireRedactionController;
 use App\Models\Memoire;
+use App\Models\MemoirePartie;
 use PhpOffice\PhpWord\Element\Section;
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
@@ -23,6 +25,10 @@ use PhpOffice\PhpWord\Style\TOC;
  *
  * Les titres utilisent les vrais styles « Titre 1, 2, 3 » de Word : le sommaire
  * et la table des matières se remplissent quand on met à jour les champs.
+ *
+ * Une fois la rédaction en ligne commencée, chaque partie reprend le texte
+ * rédigé (voir DeltaWord) ; une partie encore vide garde sa consigne en gris.
+ * Avant, les chapitres viennent du plan, avec des consignes à compléter.
  */
 class MemoireWord
 {
@@ -32,6 +38,8 @@ class MemoireWord
 
     /** @var array<string, mixed> */
     private array $reglages;
+
+    private DeltaWord $texte;
 
     public function __construct(private readonly Memoire $memoire)
     {
@@ -44,6 +52,12 @@ class MemoireWord
 
         $this->word = new PhpWord;
         $this->configureDocument();
+        $this->texte = new DeltaWord(
+            $this->word,
+            $this->largeurUtile(),
+            29.7 - (float) $this->reglages['marge_haut'] - (float) $this->reglages['marge_bas'],
+            fn (string $url) => MemoireRedactionController::cheminImage($this->memoire, $url),
+        );
 
         $this->pageDeGarde($this->newSection());
         $this->piecesLiminaires($this->newSection(numerote: 'roman'));
@@ -267,16 +281,10 @@ class MemoireWord
 
     private function piecesLiminaires(Section $section): void
     {
-        $pieces = [
-            'Dédicace' => '[Texte de la dédicace]',
-            'Remerciements' => '[Vos remerciements : directeur de mémoire, encadreurs, membres du jury, famille…]',
-            'Sigles et abréviations' => '[SIGLE : signification, un sigle par ligne, par ordre alphabétique]',
-        ];
-
         $premiere = true;
-        foreach ($pieces as $titre => $consigne) {
-            $this->titreLiminaire($section, $titre, ! $premiere);
-            $this->aCompleter($section, $consigne);
+        foreach (['dedicace', 'remerciements', 'sigles'] as $type) {
+            $this->titreLiminaire($section, MemoirePartie::TYPES[$type], ! $premiere);
+            $this->contenuLiminaire($section, $type);
             $premiere = false;
         }
 
@@ -289,11 +297,29 @@ class MemoireWord
         $this->titreLiminaire($section, 'Liste des figures');
         $this->aCompleter($section, '[Dans Word : Références > Insérer une table des illustrations, légende « Figure »]');
 
-        $this->titreLiminaire($section, 'Résumé');
-        $this->aCompleter($section, '[Résumé du mémoire, suivi de quelques mots-clés]');
+        foreach (['resume', 'abstract'] as $type) {
+            $this->titreLiminaire($section, MemoirePartie::TYPES[$type]);
+            $this->contenuLiminaire($section, $type);
+        }
+    }
 
-        $this->titreLiminaire($section, 'Abstract');
-        $this->aCompleter($section, '[Summary of the dissertation, followed by keywords]');
+    private function contenuLiminaire(Section $section, string $type): void
+    {
+        $partie = $this->partie($type);
+
+        if ($partie && ! $partie->estVide()) {
+            $this->texte->ecrire($section, $partie->ops(), DeltaWord::TITRES_GRAS);
+        } else {
+            $this->aCompleter($section, '['.MemoirePartie::CONSIGNES[$type].']');
+        }
+    }
+
+    /**
+     * La partie rédigée d'un type donné, si la rédaction a commencé.
+     */
+    private function partie(string $type): ?MemoirePartie
+    {
+        return $this->memoire->parties->firstWhere('type', $type);
     }
 
     private function titreLiminaire(Section $section, string $titre, bool $nouvellePage = true): void
@@ -314,6 +340,22 @@ class MemoireWord
     // ------------------------------------------------------------------
 
     private function corps(Section $section): void
+    {
+        if ($this->memoire->parties->isEmpty()) {
+            $this->corpsDepuisLePlan($section);
+        } else {
+            $this->corpsRedige($section);
+        }
+
+        $section->addPageBreak();
+        $section->addText('Table des matières', 'TitreLiminaireTexte', 'TitreLiminaire');
+        $section->addTOC(['size' => (float) $this->reglages['taille_police']], ['tabLeader' => TOC::TAB_LEADER_DOT], 1, 3);
+    }
+
+    /**
+     * Avant la rédaction en ligne : le squelette tiré du plan, à compléter.
+     */
+    private function corpsDepuisLePlan(Section $section): void
     {
         $section->addTitle('Introduction générale', 1);
         $this->aCompleter($section, '[Contexte et justification, problématique, objectifs, hypothèses, plan du mémoire]');
@@ -336,15 +378,50 @@ class MemoireWord
         $section->addTitle('Conclusion générale', 1);
         $this->aCompleter($section, '[Rappel de la problématique, principaux résultats, limites et perspectives]');
 
-        $section->addTitle('Bibliographie', 1);
-        $this->aCompleter($section, '[Références classées par ordre alphabétique des auteurs, au style '.$this->reglages['citations'].']');
+        $this->bibliographie($section);
 
         $section->addTitle('Annexes', 1);
         $this->aCompleter($section, '[Annexe 1 : questionnaire, guide d\'entretien, cartes, tableaux détaillés…]');
+    }
 
-        $section->addPageBreak();
-        $section->addText('Table des matières', 'TitreLiminaireTexte', 'TitreLiminaire');
-        $section->addTOC(['size' => (float) $this->reglages['taille_police']], ['tabLeader' => TOC::TAB_LEADER_DOT], 1, 3);
+    /**
+     * Le texte rédigé en ligne, partie par partie.
+     */
+    private function corpsRedige(Section $section): void
+    {
+        $this->partieRedigee($section, 'introduction', MemoirePartie::TYPES['introduction']);
+
+        foreach ($this->memoire->chapitresRediges() as $i => $chapitre) {
+            $section->addTitle($this->numeroChapitre($i + 1).($chapitre->titre ?: 'Chapitre à nommer'), 1);
+
+            if ($chapitre->estVide()) {
+                $this->aCompleter($section, '['.MemoirePartie::CONSIGNES['chapitre'].']');
+            } else {
+                $this->texte->ecrire($section, $chapitre->ops(), DeltaWord::TITRES_NUMEROTES, $i + 1);
+            }
+        }
+
+        $this->partieRedigee($section, 'conclusion', MemoirePartie::TYPES['conclusion']);
+        $this->bibliographie($section);
+        $this->partieRedigee($section, 'annexes', MemoirePartie::TYPES['annexes']);
+    }
+
+    private function partieRedigee(Section $section, string $type, string $titre): void
+    {
+        $section->addTitle($titre, 1);
+        $partie = $this->partie($type);
+
+        if ($partie && ! $partie->estVide()) {
+            $this->texte->ecrire($section, $partie->ops(), DeltaWord::TITRES_SIMPLES);
+        } else {
+            $this->aCompleter($section, '['.MemoirePartie::CONSIGNES[$type].']');
+        }
+    }
+
+    private function bibliographie(Section $section): void
+    {
+        $section->addTitle('Bibliographie', 1);
+        $this->aCompleter($section, '[Références classées par ordre alphabétique des auteurs, au style '.$this->reglages['citations'].']');
     }
 
     /**

@@ -63,8 +63,9 @@
                     </p>
                 </div>
                 <div class="flex gap-4 font-semibold">
+                    <a href="{{ route('memoire.redaction', $memoire) }}" class="text-green-700 hover:underline">Rédiger</a>
                     @can('update', $memoire)
-                        <a href="{{ route('memoire.edit', $memoire) }}" class="text-gray-700 hover:underline">Modifier</a>
+                        <a href="{{ route('memoire.edit', $memoire) }}" class="text-gray-700 hover:underline">Page de garde</a>
                     @endcan
                     <a href="{{ route('memoire.word', $memoire) }}" class="text-blue-600 hover:underline">Word</a>
                 </div>

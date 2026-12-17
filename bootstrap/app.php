@@ -14,6 +14,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureUserHasRole::class,
         ]);
+
+        // Le texte d'un mémoire arrive de l'éditeur en morceaux : une espace en fin
+        // de morceau ou un retour à la ligne seul comptent, il ne faut ni les couper
+        // ni les changer en null.
+        $texteDeMemoire = fn ($request) => $request->isMethod('PUT') && $request->is('memoire/*/parties/*');
+        $middleware->trimStrings(except: [$texteDeMemoire]);
+        $middleware->convertEmptyStringsToNull(except: [$texteDeMemoire]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
