@@ -91,6 +91,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/letter/create', [LetterController::class, 'create'])->name('letter.create');
     Route::post('/letter', [LetterController::class, 'store'])->name('letter.store');
+    Route::post('/letter/rediger', [LetterController::class, 'rediger'])->middleware('throttle:20,1')->name('letter.rediger');
     Route::get('/letter/{lettre}/modifier', [LetterController::class, 'edit'])->name('letter.edit');
     Route::put('/letter/{lettre}', [LetterController::class, 'update'])->name('letter.update');
     Route::get('/letter/{lettre}/pdf', [LetterController::class, 'pdf'])->name('letter.pdf');

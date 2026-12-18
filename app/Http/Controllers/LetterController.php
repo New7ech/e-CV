@@ -2,7 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Ia\Claude;
+use App\Ia\IaIndisponible;
+use App\Ia\LettreRedaction;
 use App\Models\Client;
+use App\Models\Cv;
 use App\Models\Demande;
 use App\Models\Historique;
 use App\Models\Lettre;
@@ -20,13 +24,10 @@ use Illuminate\Validation\Rule;
  */
 class LetterController extends Controller
 {
-    public const CORPS_PAR_DEFAUT = "Madame, Monsieur,\n\n"
-        ."C'est avec un grand intérêt que je vous présente ma candidature pour le poste de [Poste visé]. "
-        ."Ayant une solide expérience en [Votre domaine], je suis convaincu(e) que mes compétences correspondent à vos besoins.\n\n"
-        ."Au cours de mes expériences précédentes chez [Ancienne entreprise], j'ai eu l'occasion de [mentionner une réalisation clé]. "
-        ."Je suis particulièrement attiré(e) par [aspect de l'entreprise] et je suis persuadé(e) de pouvoir contribuer à votre réussite.\n\n"
-        ."Je me tiens à votre disposition pour un entretien afin de vous exposer plus en détail ma motivation.\n\n"
-        ."Dans l'attente de votre retour, je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées.";
+    /**
+     * Un passage resté entre crochets (« [Poste visé] ») trahit une lettre inachevée.
+     */
+    public const TROU = '/\[[^\]\n]{2,80}\]/u';
 
     public function create(Request $request)
     {
@@ -70,8 +71,10 @@ class LetterController extends Controller
                 'entreprise' => '',
                 'destinataire' => '',
                 'poste' => '',
-                'corps' => self::CORPS_PAR_DEFAUT,
+                'offre' => '',
+                'corps' => '',
             ],
+            'iaDisponible' => Claude::disponible(),
             'action' => route('letter.store'),
         ]);
     }
@@ -127,7 +130,8 @@ class LetterController extends Controller
             'modeles' => Modele::actifs()->ofType(Modele::TYPE_LETTRE)->ordered()->get()
                 ->when($lettre->modele && ! $lettre->modele->actif, fn ($list) => $list->push($lettre->modele)),
             'cvs' => $lettre->client->cvs()->latest()->get(),
-            'values' => $lettre->only(['modele_id', 'cv_id', 'nom_complet', 'email', 'telephone', 'adresse', 'ville', 'entreprise', 'destinataire', 'poste', 'corps']),
+            'values' => $lettre->only(['modele_id', 'cv_id', 'nom_complet', 'email', 'telephone', 'adresse', 'ville', 'entreprise', 'destinataire', 'poste', 'offre', 'corps']),
+            'iaDisponible' => Claude::disponible(),
             'action' => route('letter.update', $lettre),
         ]);
     }
@@ -168,6 +172,45 @@ class LetterController extends Controller
             ->with('status', $message);
     }
 
+    /**
+     * Rédige le texte de la lettre à partir du CV, du poste, de l'entreprise et de l'offre.
+     * Renvoie du JSON ; rien n'est enregistré : la personne relit puis enregistre.
+     */
+    public function rediger(Request $request)
+    {
+        $data = $request->validate([
+            'client_id' => ['required', 'integer', 'exists:clients,id'],
+            'cv_id' => ['nullable', 'integer'],
+            'poste' => ['required', 'string', 'max:255'],
+            'entreprise' => ['required', 'string', 'max:255'],
+            'destinataire' => ['nullable', 'string', 'max:255'],
+            'offre' => ['nullable', 'string', 'max:10000'],
+        ], [
+            'poste.required' => 'Indiquez d\'abord le poste visé.',
+            'entreprise.required' => 'Indiquez d\'abord l\'entreprise.',
+        ]);
+
+        $user = $request->user();
+        $client = Client::findOrFail($data['client_id']);
+        abort_unless($user->isStaff() || ($user->isClient() && $user->client?->id === $client->id), 403);
+
+        $cv = ! empty($data['cv_id'])
+            ? Cv::with('experiences', 'educations', 'skills')->where('client_id', $client->id)->find($data['cv_id'])
+            : null;
+
+        $redaction = new LettreRedaction($data + ['civilite' => $client->civilite], $cv);
+
+        try {
+            return response()->json(['corps' => $redaction->redigerAvecIa(), 'source' => 'ia']);
+        } catch (IaIndisponible $e) {
+            return response()->json([
+                'corps' => $redaction->brouillonSansIa(),
+                'source' => 'modele',
+                'message' => $e->getMessage().' Voici un brouillon construit à partir du CV : relisez-le et complétez-le.',
+            ]);
+        }
+    }
+
     public function pdf(Lettre $lettre)
     {
         $this->authorize('view', $lettre);
@@ -205,7 +248,12 @@ class LetterController extends Controller
             'entreprise' => ['required', 'string', 'max:255'],
             'destinataire' => ['nullable', 'string', 'max:255'],
             'poste' => ['required', 'string', 'max:255'],
-            'corps' => ['required', 'string', 'max:10000'],
+            'offre' => ['nullable', 'string', 'max:10000'],
+            'corps' => ['required', 'string', 'max:10000', function ($attribut, $valeur, $echec) {
+                if (preg_match(self::TROU, (string) $valeur, $m)) {
+                    $echec('La lettre contient encore un passage à compléter : '.$m[0].'. Remplacez-le avant d\'enregistrer.');
+                }
+            }],
         ], [
             'modele_id.required' => 'Choisissez un modèle de lettre.',
             'cv_id.exists' => 'Ce CV n\'appartient pas à ce client.',
