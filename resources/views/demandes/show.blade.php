@@ -56,6 +56,10 @@
                         @else
                             <a target="_blank" class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-2 px-4 rounded"
                                href="{{ $estLettre ? route('letter.pdf', $document) : route('cv.pdf', ['cv' => $document, 'template' => $document->template]) }}">{{ $complet ? 'Voir le PDF' : 'Voir l\'aperçu PDF' }}</a>
+                            @if (! $estLettre && $complet)
+                                <a class="bg-blue-700 hover:bg-blue-800 text-white font-bold py-2 px-4 rounded"
+                                   href="{{ route('cv.word', ['cv' => $document, 'template' => $document->template]) }}">Télécharger en Word</a>
+                            @endif
                         @endif
                         @can('update', $document)
                             <a class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"

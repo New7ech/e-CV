@@ -88,6 +88,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/cv/{cv}/modifier', [CvController::class, 'edit'])->name('cv.edit');
     Route::put('/cv/{cv}', [CvController::class, 'update'])->name('cv.update');
     Route::get('/cv/{cv}/pdf', [PdfController::class, 'generate'])->name('cv.pdf');
+    Route::get('/cv/{cv}/word', [PdfController::class, 'word'])->name('cv.word');
 
     Route::get('/letter/create', [LetterController::class, 'create'])->name('letter.create');
     Route::post('/letter', [LetterController::class, 'store'])->name('letter.store');
