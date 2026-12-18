@@ -17,6 +17,9 @@
                         <a href="{{ route('cv.edit', $cv) }}" class="text-gray-700 hover:underline">Modifier</a>
                     @endcan
                     <a href="{{ route('cv.pdf', ['cv' => $cv, 'template' => $cv->template]) }}" target="_blank" class="text-blue-600 hover:underline">{{ \App\Paiement\Acces::complet(auth()->user(), $cv) ? 'PDF' : 'Aperçu PDF' }}</a>
+                    @if (\App\Paiement\Acces::complet(auth()->user(), $cv))
+                        <a href="{{ route('cv.word', ['cv' => $cv, 'template' => $cv->template]) }}" class="text-blue-600 hover:underline">Word</a>
+                    @endif
                 </div>
             </div>
         @empty

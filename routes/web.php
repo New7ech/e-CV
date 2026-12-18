@@ -88,9 +88,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/cv/{cv}/modifier', [CvController::class, 'edit'])->name('cv.edit');
     Route::put('/cv/{cv}', [CvController::class, 'update'])->name('cv.update');
     Route::get('/cv/{cv}/pdf', [PdfController::class, 'generate'])->name('cv.pdf');
+    Route::get('/cv/{cv}/word', [PdfController::class, 'word'])->name('cv.word');
 
     Route::get('/letter/create', [LetterController::class, 'create'])->name('letter.create');
     Route::post('/letter', [LetterController::class, 'store'])->name('letter.store');
+    Route::post('/letter/rediger', [LetterController::class, 'rediger'])->middleware('throttle:20,1')->name('letter.rediger');
     Route::get('/letter/{lettre}/modifier', [LetterController::class, 'edit'])->name('letter.edit');
     Route::put('/letter/{lettre}', [LetterController::class, 'update'])->name('letter.update');
     Route::get('/letter/{lettre}/pdf', [LetterController::class, 'pdf'])->name('letter.pdf');
@@ -117,6 +119,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/redaction/session', 'commencer')->name('redaction.commencer');
         Route::delete('/redaction/session', 'terminer')->name('redaction.terminer');
         Route::post('/parties', 'ajouterChapitre')->name('parties.store');
+        Route::post('/importer-word', 'importerWord')->name('importer');
         Route::put('/parties/{partie}', 'sauver')->name('parties.update');
         Route::post('/parties/{partie}/deplacer', 'deplacer')->name('parties.deplacer');
         Route::delete('/parties/{partie}', 'supprimer')->name('parties.destroy');

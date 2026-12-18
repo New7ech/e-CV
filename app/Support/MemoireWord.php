@@ -74,7 +74,7 @@ class MemoireWord
             fn (string $url) => MemoireRedactionController::cheminImage($this->memoire, $url),
         );
 
-        $this->pageDeGarde($this->newSection());
+        $this->pageDeGarde($this->newSection(encadree: true));
         $this->piecesLiminaires($this->newSection(numerote: 'roman'));
         $this->corps($this->newSection(numerote: 'arabic'));
 
@@ -144,7 +144,7 @@ class MemoireWord
      * Une section A4 aux marges du modèle. Le pied de page porte le numéro
      * de page, en chiffres romains ou arabes, recommencé à 1.
      */
-    private function newSection(?string $numerote = null): Section
+    private function newSection(?string $numerote = null, bool $encadree = false): Section
     {
         // A4, en nombres entiers de twips (Word refuse les décimales).
         $style = [
@@ -158,6 +158,10 @@ class MemoireWord
 
         if ($numerote) {
             $style['pageNumberingStart'] = 1;
+        }
+        if ($encadree) {
+            // Cadre de la page de garde : double trait, à 1 cm du bord du texte.
+            $style += ['borderSize' => 18, 'borderColor' => '1F3864', 'borderStyle' => 'double', 'borderSpace' => 24];
         }
 
         $section = $this->word->addSection($style);
@@ -184,114 +188,123 @@ class MemoireWord
     // Page de garde
     // ------------------------------------------------------------------
 
+    /**
+     * Page de garde sur toute la hauteur de la page : un tableau d'une colonne,
+     * sans bordure, dont chaque rangée porte un bloc (en-tête, diplôme, thème,
+     * auteur, direction, jury, année) centré verticalement. Les blocs se répartissent
+     * ainsi sur la page, quelle que soit la longueur des textes. La page est encadrée.
+     */
     private function pageDeGarde(Section $section): void
     {
         $m = $this->memoire;
         $r = $this->reglages;
-        $petit = max(9, (float) $r['taille_police'] - 1);
-        $separateur = '**********';
-        $centre = ['alignment' => Jc::CENTER, 'lineHeight' => 1.0, 'spaceAfter' => 0];
-
-        // En-tête à deux colonnes : établissement à gauche, pays et devise à droite.
         $largeur = $this->largeurUtile();
-        $entete = $section->addTable(['cellMargin' => 0, 'width' => self::cm($largeur)]);
+        $l = self::cm($largeur);
+        $centre = ['alignment' => Jc::CENTER, 'lineHeight' => 1.0, 'spaceAfter' => 0, 'spaceBefore' => 0];
+        $etoiles = '*******';
+        $marine = '1F3864';
+
+        $page = $section->addTable(['cellMargin' => 0, 'width' => $l, 'unit' => 'dxa', 'layout' => 'fixed', 'alignment' => Jc::CENTER]);
+        $rangee = function (float $hauteurCm, string $valign = 'center') use ($page, $l) {
+            $page->addRow(self::cm($hauteurCm), ['cantSplit' => true]);
+
+            return $page->addCell($l, ['valign' => $valign]);
+        };
+
+        // 1. En-tête : établissement à gauche, pays et devise à droite.
+        $cellule = $rangee(4.6, 'top');
+        $entete = $cellule->addTable(['cellMargin' => 0, 'width' => $l, 'unit' => 'dxa', 'layout' => 'fixed']);
         $entete->addRow();
-        $gauche = $entete->addCell(self::cm($largeur * 0.62), ['noWrap' => false]);
-        $droite = $entete->addCell(self::cm($largeur * 0.38), ['noWrap' => false]);
-
+        $gauche = $entete->addCell((int) round($l * 0.6));
+        $droite = $entete->addCell((int) round($l * 0.4));
         $lignes = array_values(array_filter([
-            mb_strtoupper((string) $r['ministere']),
-            mb_strtoupper((string) $r['universite']),
-            $m->ufr ?: null,
-            $m->departement ? $this->ligneDepartement($m->departement) : null,
+            [mb_strtoupper((string) $r['ministere']), 9.5],
+            [mb_strtoupper((string) $r['universite']), 11],
+            $m->ufr ? [$m->ufr, 10] : null,
+            $m->departement ? [$this->ligneDepartement($m->departement), 10] : null,
         ]));
-        foreach ($lignes as $i => $ligne) {
+        foreach ($lignes as $i => [$ligne, $taille]) {
             if ($i > 0) {
-                $gauche->addText($separateur, ['size' => $petit], $centre);
+                $gauche->addText($etoiles, ['size' => 8], $centre);
             }
-            $gauche->addText($ligne, ['bold' => true, 'size' => $petit], $centre);
+            $gauche->addText($ligne, ['bold' => true, 'size' => $taille], $centre);
         }
-
-        $droite->addText(mb_strtoupper((string) $r['pays']), ['bold' => true, 'size' => $petit], $centre);
-        $droite->addText($separateur, ['size' => $petit], $centre);
-        $droite->addText((string) $r['devise'], ['italic' => true, 'size' => $petit], $centre);
-
+        $droite->addText(mb_strtoupper((string) $r['pays']), ['bold' => true, 'size' => 11], $centre);
+        $droite->addText($etoiles, ['size' => 8], $centre);
+        $droite->addText((string) $r['devise'], ['italic' => true, 'size' => 10], $centre);
         if ($m->numero_ordre) {
-            $section->addText('N° d\'ordre : '.$m->numero_ordre, ['size' => $petit],
-                ['alignment' => Jc::END, 'spaceBefore' => self::pt(12), 'spaceAfter' => 0]);
+            $droite->addText('N° d\'ordre : '.$m->numero_ordre, ['size' => 10], $centre + ['spaceBefore' => self::pt(18)]);
         }
 
-        // Diplôme, option, spécialité
-        $section->addText(mb_strtoupper($m->diplome), ['bold' => true, 'size' => 16],
-            $centre + ['spaceBefore' => self::pt(30), 'spaceAfter' => self::pt(6)]);
+        // 2. Diplôme, option, spécialité.
+        $cellule = $rangee(3.2);
+        $cellule->addText(mb_strtoupper($m->diplome), ['bold' => true, 'size' => 18, 'color' => $marine], $centre);
         if ($m->filiere) {
-            $section->addText('Option : '.$m->filiere, ['size' => $petit + 1], $centre);
+            $cellule->addText('Option : '.$m->filiere, ['size' => 13], $centre + ['spaceBefore' => self::pt(6)]);
         }
         if ($m->specialite) {
-            $section->addText('Spécialité : '.$m->specialite, ['size' => $petit + 1], $centre);
+            $cellule->addText('Spécialité : '.$m->specialite, ['size' => 13], $centre + ['spaceBefore' => self::pt(2)]);
         }
 
-        // Le titre, encadré
-        $section->addText('', null, $centre + ['spaceBefore' => self::pt(12)]);
-        $cadre = $section->addTable([
-            'borderSize' => 12,
-            'borderColor' => '000000',
-            'cellMargin' => self::cm(0.3),
-            'alignment' => Jc::CENTER,
+        // 3. Le thème, dans un cadre à double trait.
+        $cellule = $rangee(4.6);
+        $cellule->addText('THÈME', ['bold' => true, 'size' => 11, 'color' => $marine, 'spacing' => 40], $centre + ['spaceAfter' => self::pt(6)]);
+        $cadre = $cellule->addTable([
+            'borderSize' => 18, 'borderColor' => $marine, 'borderStyle' => 'double',
+            'cellMargin' => self::cm(0.35), 'width' => (int) round($l * 0.92), 'unit' => 'dxa', 'layout' => 'fixed', 'alignment' => Jc::CENTER,
         ]);
         $cadre->addRow();
-        $cellule = $cadre->addCell(self::cm($largeur), ['noWrap' => false]);
-        $cellule->addText(mb_strtoupper($m->titre), ['bold' => true, 'size' => 15], $centre);
+        $interieur = $cadre->addCell((int) round($l * 0.92));
+        $interieur->addText(mb_strtoupper($m->titre), ['bold' => true, 'size' => mb_strlen($m->titre) > 140 ? 14 : 16], $centre + ['lineHeight' => 1.15]);
         if ($m->sous_titre) {
-            $cellule->addText($m->sous_titre, ['italic' => true, 'size' => 13], $centre + ['spaceBefore' => self::pt(6)]);
+            $interieur->addText($m->sous_titre, ['italic' => true, 'size' => 13], $centre + ['spaceBefore' => self::pt(6), 'lineHeight' => 1.15]);
         }
 
-        // L'auteur
+        // 4. L'auteur.
+        $cellule = $rangee(2.6);
         $presente = $m->date_soutenance
             ? 'Présenté et soutenu publiquement le '.$m->date_soutenance->locale('fr')->translatedFormat('j F Y').' par :'
             : 'Présenté par :';
-        $section->addText($presente, ['size' => $petit + 1], $centre + ['spaceBefore' => self::pt(24)]);
-        $section->addText($m->auteur, ['bold' => true, 'size' => 14], $centre + ['spaceBefore' => self::pt(4)]);
+        $cellule->addText($presente, ['size' => 12], $centre);
+        $cellule->addText($m->auteur, ['bold' => true, 'size' => 16], $centre + ['spaceBefore' => self::pt(6)]);
 
-        // Direction et encadrement
+        // 5. Direction et encadrement, côte à côte.
         $direction = array_values(array_filter([
             $m->directeur ? ['Directeur de mémoire', $m->directeur, $m->directeur_grade] : null,
             $m->codirecteur ? ['Codirecteur', $m->codirecteur, $m->codirecteur_grade] : null,
-            $m->encadreur ? ['Encadreur', $m->encadreur, $m->encadreur_grade] : null,
+            $m->encadreur ? ['Maître de stage', $m->encadreur, $m->encadreur_grade] : null,
         ]));
+        $cellule = $rangee(2.8);
         if ($direction) {
-            $section->addText('', null, $centre + ['spaceBefore' => self::pt(12)]);
-            $table = $section->addTable(['cellMargin' => 0, 'alignment' => Jc::CENTER]);
+            $table = $cellule->addTable(['cellMargin' => 0, 'width' => $l, 'unit' => 'dxa', 'layout' => 'fixed']);
             $table->addRow();
             foreach ($direction as [$role, $nom, $grade]) {
-                $cell = $table->addCell(self::cm($largeur / count($direction)), ['noWrap' => false]);
-                $cell->addText($role.' :', ['underline' => 'single', 'size' => $petit], $centre);
-                $cell->addText($nom, ['bold' => true, 'size' => $petit], $centre);
+                $cell = $table->addCell((int) round($l / count($direction)));
+                $cell->addText($role, ['bold' => true, 'underline' => 'single', 'size' => 12], $centre);
+                $cell->addText($nom, ['bold' => true, 'size' => 12], $centre + ['spaceBefore' => self::pt(4)]);
                 if ($grade) {
-                    $cell->addText($grade, ['italic' => true, 'size' => $petit], $centre);
+                    $cell->addText($grade, ['italic' => true, 'size' => 11], $centre);
                 }
             }
         }
 
-        // Jury
+        // 6. Le jury : rôle, nom, grade alignés.
         $jury = $m->membresJury();
+        $cellule = $rangee(3.2);
         if ($jury) {
-            $section->addText('Membres du jury :', ['bold' => true, 'underline' => 'single', 'size' => $petit],
-                ['alignment' => Jc::START, 'lineHeight' => 1.0, 'spaceBefore' => self::pt(14), 'spaceAfter' => 0]);
+            $cellule->addText('Membres du jury', ['bold' => true, 'underline' => 'single', 'size' => 12], $centre + ['spaceAfter' => self::pt(4)]);
+            $table = $cellule->addTable(['cellMargin' => 0, 'width' => (int) round($l * 0.85), 'unit' => 'dxa', 'layout' => 'fixed', 'alignment' => Jc::CENTER]);
             foreach ($jury as $membre) {
-                $run = $section->addTextRun(['alignment' => Jc::START, 'lineHeight' => 1.0, 'spaceAfter' => 0]);
-                if ($membre['role'] !== '') {
-                    $run->addText($membre['role'].' : ', ['size' => $petit]);
-                }
-                $run->addText($membre['nom'], ['bold' => true, 'size' => $petit]);
-                if ($membre['grade'] !== '') {
-                    $run->addText(', '.$membre['grade'], ['italic' => true, 'size' => $petit]);
-                }
+                $table->addRow();
+                $table->addCell((int) round($l * 0.25))->addText($membre['role'] !== '' ? $membre['role'].' :' : '', ['size' => 11], ['alignment' => Jc::END, 'spaceAfter' => self::pt(2), 'lineHeight' => 1.0]);
+                $table->addCell((int) round($l * 0.6))->addTextRun(['alignment' => Jc::START, 'spaceAfter' => self::pt(2), 'lineHeight' => 1.0, 'indentation' => ['left' => self::cm(0.3)]])
+                    ->addText($membre['nom'].($membre['grade'] !== '' ? ', '.$membre['grade'] : ''), ['size' => 11, 'bold' => true]);
             }
         }
 
-        $section->addText('Année académique : '.$m->annee_academique, ['bold' => true, 'size' => $petit + 1],
-            $centre + ['spaceBefore' => self::pt(24)]);
+        // 7. Année académique, en bas.
+        $cellule = $rangee(1.6, 'bottom');
+        $cellule->addText('Année académique : '.$m->annee_academique, ['bold' => true, 'size' => 13, 'color' => $marine], $centre);
     }
 
     private function ligneDepartement(string $departement): string

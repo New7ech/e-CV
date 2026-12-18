@@ -6,8 +6,11 @@ use App\Models\Historique;
 use App\Models\Memoire;
 use App\Models\MemoireCommentaire;
 use App\Models\MemoirePartie;
+use App\Models\MemoireReference;
 use App\Models\User;
 use App\Support\Delta;
+use App\Support\ReferenceDepuisTexte;
+use App\Support\WordVersMemoire;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -140,6 +143,113 @@ class MemoireRedactionController extends Controller
             'mots' => $resultat->mots,
             'enregistre_a' => $resultat->updated_at->format('H:i'),
         ]);
+    }
+
+    /**
+     * Reprend le mémoire Word de l'étudiant : son texte remplace celui des parties
+     * (les chapitres sont recréés), ses images et sa bibliographie sont reprises,
+     * puis e-CV le remet au format de l'établissement.
+     */
+    public function importerWord(Request $request, Memoire $memoire)
+    {
+        $this->authorize('rediger', $memoire);
+
+        $request->validate([
+            'fichier' => ['required', 'file', 'mimes:docx', 'max:20480'],
+        ], [
+            'fichier.required' => 'Choisissez le fichier Word du mémoire.',
+            'fichier.mimes' => 'Le fichier doit être un document Word récent (.docx). Un ancien .doc s\'enregistre en .docx depuis Word.',
+            'fichier.max' => 'Le fichier ne doit pas dépasser 20 Mo.',
+        ]);
+
+        $dossier = sprintf(self::DOSSIER_IMAGES, $memoire->id);
+        $lecteur = new WordVersMemoire($request->file('fichier')->getRealPath(), function (string $octets, string $extension) use ($memoire, $dossier) {
+            if (strlen($octets) > 5 * 1024 * 1024) {
+                return null;
+            }
+            $nom = Str::random(40).'.'.$extension;
+            Storage::disk('local')->put($dossier.'/'.$nom, $octets);
+
+            return route('memoire.image', [$memoire, $nom], false);
+        });
+
+        try {
+            $importees = $lecteur->lire();
+        } catch (\RuntimeException $e) {
+            return back()->with('erreur', $e->getMessage());
+        }
+
+        if (! array_filter($importees, fn ($p) => $p['ops'] !== [])) {
+            return back()->with('erreur', 'Aucune partie reconnue dans ce fichier. Vérifiez que les titres « Introduction », « Chapitre I… » et « Conclusion » y figurent.');
+        }
+
+        $memoire->preparerRedaction();
+        $user = $request->user();
+        $references = ['reprises' => 0, 'a_saisir' => []];
+
+        DB::transaction(function () use ($memoire, $importees, $user, $lecteur, &$references) {
+            $memoire->parties()->where('type', MemoirePartie::TYPE_CHAPITRE)->delete();
+            $parties = $memoire->parties()->get()->keyBy('type');
+            $valide = fn (string $url) => $this->estImageDe($memoire, $url);
+            $cumul = [];
+            $numero = 0;
+
+            foreach ($importees as $importee) {
+                if ($importee['ops'] === [] && $importee['type'] !== MemoirePartie::TYPE_CHAPITRE) {
+                    continue;
+                }
+                if ($importee['type'] === MemoirePartie::TYPE_CHAPITRE) {
+                    $chapitre = new MemoirePartie(['type' => MemoirePartie::TYPE_CHAPITRE, 'titre' => mb_substr((string) $importee['titre'], 0, 500), 'ordre' => ++$numero]);
+                    $chapitre->setOps(Delta::nettoyer($importee['ops'] ?: [['insert' => "\n"]], $valide));
+                    $chapitre->updated_by = $user->id;
+                    $memoire->parties()->save($chapitre);
+
+                    continue;
+                }
+                // Deux titres « Annexe » à la suite : leur texte s'ajoute.
+                $cumul[$importee['type']] = array_merge($cumul[$importee['type']] ?? [], $importee['ops']);
+            }
+
+            foreach ($cumul as $type => $ops) {
+                $partie = $parties->get($type);
+                if (! $partie) {
+                    continue;
+                }
+                $partie->setOps(Delta::nettoyer($ops, $valide));
+                $partie->version++;
+                $partie->updated_by = $user->id;
+                $partie->save();
+            }
+
+            $ordre = (int) $memoire->references()->max('ordre');
+            foreach ($lecteur->bilan['references'] as $ligne) {
+                $champs = ReferenceDepuisTexte::lire($ligne);
+                if ($champs === null) {
+                    $references['a_saisir'][] = $ligne;
+
+                    continue;
+                }
+                $reference = new MemoireReference($champs);
+                $reference->ordre = ++$ordre;
+                $reference->updated_by = $user->id;
+                $memoire->references()->save($reference);
+                $references['reprises']++;
+            }
+        });
+
+        Historique::log($user, 'memoire.importe', 'Mémoire repris depuis un fichier Word', $memoire->client, $memoire);
+        $memoire->touch();
+
+        $b = $lecteur->bilan;
+        $message = 'Mémoire repris depuis le Word : '.$b['chapitres'].' chapitre(s), '.$b['tableaux'].' tableau(x), '.$b['images'].' image(s), '
+            .$references['reprises'].' référence(s) bibliographique(s). Relisez chaque partie.';
+        if ($b['images_ignorees']) {
+            $message .= ' '.$b['images_ignorees'].' image(s) dans un format non pris en charge (à réinsérer en PNG ou JPG).';
+        }
+
+        return redirect()->route('memoire.redaction', $memoire)
+            ->with('status', $message)
+            ->with('references_a_saisir', array_slice($references['a_saisir'], 0, 50));
     }
 
     public function ajouterChapitre(Request $request, Memoire $memoire)

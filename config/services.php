@@ -39,6 +39,14 @@ return [
         'timeout' => (int) env('LIBREOFFICE_TIMEOUT', 180),
     ],
 
+    // Rédaction assistée (lettres, mémoires) avec l'API Claude d'Anthropic.
+    // Sans clé, e-CV propose un brouillon construit à partir du CV, sans IA.
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
+        'timeout' => (int) env('ANTHROPIC_TIMEOUT', 90),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

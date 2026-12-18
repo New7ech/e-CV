@@ -23,6 +23,7 @@ class Lettre extends Model
         'entreprise',
         'destinataire',
         'poste',
+        'offre',
         'corps',
     ];
 

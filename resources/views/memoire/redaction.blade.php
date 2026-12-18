@@ -105,6 +105,30 @@
 
         @include('partials.errors')
 
+        @if (session('references_a_saisir'))
+            <details class="mb-4 rounded-lg bg-amber-50 text-amber-900 px-4 py-3">
+                <summary class="font-semibold cursor-pointer">{{ count(session('references_a_saisir')) }} référence(s) de la bibliographie à saisir à la main</summary>
+                <ul class="mt-2 list-disc pl-6 text-sm space-y-1">
+                    @foreach (session('references_a_saisir') as $ligne)
+                        <li>{{ $ligne }}</li>
+                    @endforeach
+                </ul>
+            </details>
+        @endif
+
+        @if ($peutRediger && auth()->user()->isStaff())
+            <details class="mb-4 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3" @if ($parties->sum('mots') === 0) open @endif>
+                <summary class="font-semibold text-indigo-900 cursor-pointer">Reprendre le mémoire Word de l'étudiant</summary>
+                <form method="POST" action="{{ route('memoire.importer', $memoire) }}" enctype="multipart/form-data" class="mt-3 flex flex-wrap items-center gap-3"
+                      onsubmit="return confirm('Le texte des parties actuelles sera remplacé par celui du fichier Word. Continuer ?')">
+                    @csrf
+                    <input type="file" name="fichier" accept=".docx" required class="text-sm">
+                    <button class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-1.5 px-4 rounded">Importer et remettre au format</button>
+                </form>
+                <p class="mt-2 text-sm text-indigo-900">Le texte, les titres, les tableaux, les images et la bibliographie sont repris ; e-CV refait la page de garde, le sommaire, la numérotation des titres et les listes des tableaux et figures selon le format de l'établissement.</p>
+            </details>
+        @endif
+
         <div class="flex flex-col xl:flex-row gap-6">
             {{-- Les parties du mémoire --}}
             <nav class="xl:w-64 w-full shrink-0 bg-white rounded-lg shadow p-4 space-y-4 text-sm self-start">
