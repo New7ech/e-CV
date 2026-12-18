@@ -220,7 +220,7 @@ class MemoireWord
         $lignes = array_values(array_filter([
             [mb_strtoupper((string) $r['ministere']), 9.5],
             [mb_strtoupper((string) $r['universite']), 11],
-            $m->ufr ? [mb_strtoupper($m->ufr), 10] : null,
+            $m->ufr ? [$m->ufr, 10] : null,
             $m->departement ? [$this->ligneDepartement($m->departement), 10] : null,
         ]));
         foreach ($lignes as $i => [$ligne, $taille]) {
@@ -304,7 +304,7 @@ class MemoireWord
 
         // 7. Année académique, en bas.
         $cellule = $rangee(1.6, 'bottom');
-        $cellule->addText('Année académique '.$m->annee_academique, ['bold' => true, 'size' => 13, 'color' => $marine], $centre);
+        $cellule->addText('Année académique : '.$m->annee_academique, ['bold' => true, 'size' => 13, 'color' => $marine], $centre);
     }
 
     private function ligneDepartement(string $departement): string

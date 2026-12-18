@@ -119,6 +119,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/redaction/session', 'commencer')->name('redaction.commencer');
         Route::delete('/redaction/session', 'terminer')->name('redaction.terminer');
         Route::post('/parties', 'ajouterChapitre')->name('parties.store');
+        Route::post('/importer-word', 'importerWord')->name('importer');
         Route::put('/parties/{partie}', 'sauver')->name('parties.update');
         Route::post('/parties/{partie}/deplacer', 'deplacer')->name('parties.deplacer');
         Route::delete('/parties/{partie}', 'supprimer')->name('parties.destroy');
