@@ -124,6 +124,9 @@ class CvController extends Controller
                 'telephone' => (string) $cv->telephone,
                 'adresse' => (string) $cv->adresse,
                 'objectif' => (string) $cv->objectif,
+                'titre' => (string) $cv->titre,
+                'langues' => (string) $cv->langues,
+                'interets' => (string) $cv->interets,
                 'experiences' => $cv->experiences->map->only(['poste', 'entreprise', 'periode', 'description'])->values()->all(),
                 'educations' => $cv->educations->map->only(['diplome', 'etablissement', 'dates'])->values()->all(),
                 'skills' => $cv->skills->map->only(['nom', 'niveau'])->values()->all(),
@@ -190,8 +193,8 @@ class CvController extends Controller
      */
     private function cvFields(array $data): array
     {
-        return array_intersect_key($data, array_flip(['prenom', 'nom', 'email', 'telephone', 'adresse', 'objectif']))
-            + ['telephone' => null, 'adresse' => null, 'objectif' => null];
+        return array_intersect_key($data, array_flip(['prenom', 'nom', 'titre', 'email', 'telephone', 'adresse', 'objectif', 'langues', 'interets']))
+            + ['titre' => null, 'telephone' => null, 'adresse' => null, 'objectif' => null, 'langues' => null, 'interets' => null];
     }
 
     private function validated(Request $request, ?Cv $cv = null): array
@@ -208,6 +211,9 @@ class CvController extends Controller
             'telephone' => 'nullable|string|max:30',
             'adresse' => 'nullable|string|max:255',
             'objectif' => 'nullable|string|max:5000',
+            'titre' => 'nullable|string|max:120',
+            'langues' => 'nullable|string|max:1000',
+            'interets' => 'nullable|string|max:1000',
             'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'modele_id' => ['nullable', 'integer', Rule::exists('modeles', 'id')->where('type_document', Modele::TYPE_CV)],
             'template' => ['required_without:modele_id', 'nullable', 'string', Rule::in($vues)],
@@ -297,7 +303,7 @@ class CvController extends Controller
      */
     private function completeFiche(Client $client, array $data): void
     {
-        foreach (['prenom' => 'prenom', 'nom' => 'nom_famille', 'email' => 'email', 'telephone' => 'telephone', 'adresse' => 'adresse', 'objectif' => 'objectif'] as $from => $to) {
+        foreach (['prenom' => 'prenom', 'nom' => 'nom_famille', 'titre' => 'titre', 'email' => 'email', 'telephone' => 'telephone', 'adresse' => 'adresse', 'objectif' => 'objectif'] as $from => $to) {
             if (blank($client->{$to}) && filled($data[$from] ?? null)) {
                 $client->{$to} = $data[$from];
             }

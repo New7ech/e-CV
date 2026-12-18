@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HasClientEdits;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class Cv extends Model
 {
@@ -25,7 +26,53 @@ class Cv extends Model
         'photo',
         'objectif',
         'template',
+        'titre',
+        'langues',
+        'interets',
     ];
+
+    /**
+     * Découpe un texte saisi « une ligne par élément » en liste, sans les lignes vides.
+     *
+     * @return list<string>
+     */
+    public static function lignes(?string $texte): array
+    {
+        return array_values(array_filter(
+            array_map('trim', preg_split('/\R/u', (string) $texte)),
+            fn ($ligne) => $ligne !== ''
+        ));
+    }
+
+    /**
+     * Les langues saisies « Français : courant », une par ligne.
+     *
+     * @return list<array{nom: string, niveau: string}>
+     */
+    public function languesListe(): array
+    {
+        return array_map(function ($ligne) {
+            [$nom, $niveau] = array_pad(array_map('trim', explode(':', $ligne, 2)), 2, '');
+
+            return ['nom' => $nom, 'niveau' => $niveau];
+        }, self::lignes($this->langues));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function interetsListe(): array
+    {
+        return self::lignes($this->interets);
+    }
+
+    /**
+     * Chemin de la photo sur le disque, ou null s'il n'y en a pas.
+     */
+    public function photoPath(): ?string
+    {
+        return $this->photo ? Storage::disk('public')->path($this->photo) : null;
+    }
 
     public function client()
     {

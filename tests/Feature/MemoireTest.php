@@ -157,7 +157,7 @@ class MemoireTest extends TestCase
             'Unité de Formation et de Recherche en Sciences Humaines (UFR/SH)',
             'Département Histoire et Archéologie',
             'BURKINA FASO',
-            'Unité – Progrès – Justice',
+            'La Patrie ou la Mort, Nous vaincrons',
             'MÉMOIRE DE MASTER',
             'Option : Pouvoirs politiques et représentations sociales',
             'LA PARTICIPATION CITOYENNE & LA DÉCENTRALISATION À KOUDOUGOU',
