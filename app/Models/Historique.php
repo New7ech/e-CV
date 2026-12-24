@@ -55,7 +55,11 @@ class Historique extends Model
     public function auteur(): string
     {
         if (! $this->user) {
-            return 'Compte supprimé';
+            return match ($this->action) {
+                'paiement.reussi', 'paiement.echoue' => 'Service de paiement',
+                'compte.supprime' => 'Client',
+                default => 'Compte supprimé',
+            };
         }
 
         return $this->user->name.' ('.$this->user->roleLabel().')';

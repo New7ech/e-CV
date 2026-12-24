@@ -20,12 +20,15 @@
 
         <section>
             <h2 class="text-xl font-bold mb-2">Pourquoi</h2>
-            <p>Seulement pour préparer vos documents, vous tenir au courant de leur avancement par e-mail, et tenir la comptabilité de Techné. Nous ne vendons pas vos données et ne les donnons à personne.</p>
+            <p>Seulement pour préparer vos documents, vous tenir au courant de leur avancement par e-mail, et tenir la comptabilité de Techné. Nous ne vendons pas vos données et ne les donnons à personne d'autre que les services cités ci-dessous.</p>
         </section>
 
         <section>
             <h2 class="text-xl font-bold mb-2">Qui les voit</h2>
             <p>Vous, et les personnes du secrétariat de Techné qui préparent vos documents. Pour un paiement en ligne, le service de paiement reçoit le montant et le numéro qui paie.</p>
+            @if (\App\Ia\Claude::disponible())
+                <p class="mt-2">Quand vous demandez une aide à la rédaction, les informations utiles au texte (parcours, formations, compétences, offre d'emploi) sont envoyées à Anthropic, le service d'intelligence artificielle qui l'écrit. Nous n'y ajoutons ni votre nom, ni vos contacts, ni votre photo.</p>
+            @endif
         </section>
 
         <section>

@@ -5,6 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Historique;
 use App\Models\Modele;
+use App\Support\CvTheme;
+use App\Support\Exemple;
+use App\Support\LettreWord;
+use App\Support\Vignette;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -13,6 +18,9 @@ use Illuminate\Validation\Rule;
 /**
  * L'administrateur gère la liste des modèles : nom, type de document,
  * mise en page, image d'aperçu, actif ou non, ordre dans la galerie.
+ *
+ * Un modèle de CV ou de lettre « réglable » se crée ici sans code : structure, couleurs
+ * et style (CvTheme), avec une vignette dessinée en direct et un exemple en PDF.
  */
 class ModeleController extends Controller
 {
@@ -79,13 +87,76 @@ class ModeleController extends Controller
         return redirect()->route('admin.modeles.index')->with('status', 'Modèle « '.$nom.' » supprimé.');
     }
 
+    /**
+     * Vignette d'un modèle réglable pour les réglages en cours de saisie (aperçu en direct).
+     */
+    public function vignette(Request $request)
+    {
+        $type = $request->query('type') === Modele::TYPE_LETTRE ? Modele::TYPE_LETTRE : Modele::TYPE_CV;
+        $theme = (array) $request->query('theme', []);
+        $png = $type === Modele::TYPE_LETTRE ? Vignette::lettre($this->couleursLettre($theme)) : Vignette::cv($theme);
+
+        return response($png, 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * Le CV ou la lettre d'exemple en PDF, avec les réglages saisis (même pas encore enregistrés).
+     */
+    public function exemple(Request $request)
+    {
+        $type = $request->input('type_document') === Modele::TYPE_LETTRE ? Modele::TYPE_LETTRE : Modele::TYPE_CV;
+        $theme = (array) $request->input('theme', []);
+
+        if ($type === Modele::TYPE_LETTRE) {
+            $lettre = Exemple::lettre()->forceFill(['template' => CvTheme::VUE]);
+            $lettre->setRelation('modele', (new Modele)->forceFill(['vue' => CvTheme::VUE, 'reglages' => $this->reglagesLettre($theme) + ['source' => 'propre']]));
+            if (($theme['source'] ?? 'cv') === 'cv') {
+                // Lettre assortie au CV : montrée avec les couleurs du premier exemple.
+                $lettre->setRelation('modele', (new Modele)->forceFill(['vue' => CvTheme::VUE, 'reglages' => ['source' => 'propre'] + CvTheme::EXEMPLES['prune']['reglages']]));
+            }
+            $pdf = Pdf::loadView('letter.templates.'.CvTheme::VUE, ['lettre' => $lettre]);
+        } else {
+            $pdf = Pdf::loadView('cv.templates.'.CvTheme::VUE, ['cv' => Exemple::cv(), 'theme' => CvTheme::depuis($theme)]);
+        }
+
+        return $pdf->stream('exemple.pdf');
+    }
+
     private function formData(Modele $modele): array
     {
+        $theme = $modele->vue === CvTheme::VUE ? (array) $modele->reglages : [];
+
         return [
             'modele' => $modele,
             'types' => Modele::TYPES,
             'vues' => collect(Modele::TYPES)->keys()->mapWithKeys(fn ($type) => [$type => Modele::availableViews($type)])->all(),
+            'theme' => old('theme', array_merge(CvTheme::DEFAUT, ['source' => 'cv'], $theme)),
+            'exemples' => CvTheme::EXEMPLES,
         ];
+    }
+
+    /**
+     * Couleurs d'une lettre réglable : les siennes (« propre »), ou celles du CV joint.
+     *
+     * @return array<string, mixed>
+     */
+    private function reglagesLettre(array $saisis): array
+    {
+        if (($saisis['source'] ?? 'cv') !== 'propre') {
+            return ['source' => 'cv'];
+        }
+        $theme = CvTheme::nettoyer($saisis);
+        // Sans bandeau, la lettre prend la couleur de la colonne : c'est la même couleur principale.
+        $theme['couleur_colonne'] = $theme['couleur_bandeau'];
+
+        return ['source' => 'propre'] + array_intersect_key($theme, array_flip(['couleur_bandeau', 'couleur_colonne', 'couleur_accent', 'bandeau', 'police_titres']));
+    }
+
+    private function couleursLettre(array $saisis): array
+    {
+        $reglages = $this->reglagesLettre($saisis);
+
+        return LettreWord::depuisTheme(CvTheme::depuis($reglages['source'] === 'propre' ? $reglages : CvTheme::EXEMPLES['prune']['reglages']));
     }
 
     private function save(Request $request, Modele $modele): void
@@ -112,6 +183,8 @@ class ModeleController extends Controller
             'reglages.marge_droite' => ['nullable', 'numeric', 'between:1,5'],
             'reglages.numerotation' => ['nullable', Rule::in(array_keys(Modele::NUMEROTATIONS))],
             'reglages.citations' => ['nullable', 'string', 'max:100'],
+            'theme' => ['nullable', 'array'],
+            'theme.*' => ['nullable', 'string', 'max:20'],
         ]);
 
         if (! in_array($data['vue'], Modele::availableViews($data['type_document']), true)) {
@@ -127,12 +200,25 @@ class ModeleController extends Controller
             'description' => $data['description'] ?? null,
             'actif' => $request->boolean('actif'),
             'ordre' => $data['ordre'] ?? 0,
-            'reglages' => $data['type_document'] === Modele::TYPE_MEMOIRE ? $this->reglagesMemoire($data['reglages'] ?? []) : null,
+            'reglages' => match (true) {
+                $data['type_document'] === Modele::TYPE_MEMOIRE => $this->reglagesMemoire($data['reglages'] ?? []),
+                $data['vue'] === CvTheme::VUE && $data['type_document'] === Modele::TYPE_CV => CvTheme::nettoyer($data['theme'] ?? []),
+                $data['vue'] === CvTheme::VUE && $data['type_document'] === Modele::TYPE_LETTRE => $this->reglagesLettre($data['theme'] ?? []),
+                default => null,
+            },
         ]);
 
         if ($request->hasFile('apercu')) {
             $this->deleteUploadedApercu($modele);
             $modele->apercu = $request->file('apercu')->store('modeles', 'public');
+        } elseif ($modele->vue === CvTheme::VUE && $modele->type_document !== Modele::TYPE_MEMOIRE && (! $modele->apercu || str_starts_with($modele->apercu, 'modeles/auto-'))) {
+            // Sans image envoyée, la vignette dessinée d'après les réglages sert d'aperçu ; elle suit leurs changements.
+            $this->deleteUploadedApercu($modele);
+            $png = $modele->type_document === Modele::TYPE_LETTRE
+                ? Vignette::lettre($this->couleursLettre($data['theme'] ?? []))
+                : Vignette::cv($modele->reglages);
+            $modele->apercu = 'modeles/auto-'.substr(sha1($png), 0, 12).'.png';
+            Storage::disk('public')->put($modele->apercu, $png);
         }
 
         $modele->save();
@@ -172,7 +258,10 @@ class ModeleController extends Controller
 
     private function deleteUploadedApercu(Modele $modele): void
     {
-        if ($modele->apercu && ! Str::startsWith($modele->apercu, 'images/')) {
+        // Deux modèles aux mêmes réglages partagent la même vignette dessinée.
+        $partagee = $modele->apercu && Modele::where('apercu', $modele->apercu)->whereKeyNot($modele->getKey())->exists();
+
+        if ($modele->apercu && ! $partagee && ! Str::startsWith($modele->apercu, 'images/')) {
             Storage::disk('public')->delete($modele->apercu);
         }
     }

@@ -13,6 +13,9 @@ use App\Models\Lettre;
 use App\Models\Modele;
 use App\Paiement\Acces;
 use App\Support\Filigrane;
+use App\Support\CvTheme;
+use App\Support\LettreTypes;
+use App\Support\LettreWord;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -61,7 +64,7 @@ class LetterController extends Controller
             'modeles' => $modeles,
             'cvs' => $cvs,
             'values' => [
-                'modele_id' => $modeleId ?? $modeles->first()?->id,
+                'modele_id' => $modeleId ?? $this->lettreAssortie($modeles, $cv)?->id,
                 'cv_id' => $cv?->id,
                 'nom_complet' => $cv ? trim($cv->prenom.' '.$cv->nom) : $client->nom,
                 'email' => $cv?->email ?: ($client->email ?: $client->user?->email),
@@ -73,6 +76,10 @@ class LetterController extends Controller
                 'poste' => '',
                 'offre' => '',
                 'corps' => '',
+                'type' => LettreTypes::existe($request->query('type')) ? $request->query('type') : LettreTypes::DEFAUT,
+                'objet' => '',
+                'infos' => [],
+                'actives' => null,
             ],
             'iaDisponible' => Claude::disponible(),
             'action' => route('letter.store'),
@@ -91,15 +98,16 @@ class LetterController extends Controller
         $client = $demande ? $demande->client : $this->clientFor($request);
         $data = $this->validated($request, $client);
 
-        $lettre = DB::transaction(function () use ($data, $user, $client, $demande) {
-            $lettre = new Lettre($data);
+        $lettre = DB::transaction(function () use ($request, $data, $user, $client, $demande) {
+            $lettre = new Lettre($this->champs($data));
+            $this->preparer($request, $lettre, $data);
             $lettre->client_id = $client->id;
             $lettre->cv_id = $data['cv_id'] ?? null;
             $this->applyModele($lettre, $data['modele_id']);
             $lettre->created_by = $user->id;
             $lettre->save();
 
-            Historique::log($user, 'lettre.creee', 'Lettre de motivation créée ('.$lettre->entreprise.', '.$lettre->poste.')', $client, $lettre);
+            Historique::log($user, 'lettre.creee', 'Lettre créée ('.$lettre->resume().')', $client, $lettre);
 
             if ($demande) {
                 $demande->lettre_id = $lettre->id;
@@ -130,7 +138,8 @@ class LetterController extends Controller
             'modeles' => Modele::actifs()->ofType(Modele::TYPE_LETTRE)->ordered()->get()
                 ->when($lettre->modele && ! $lettre->modele->actif, fn ($list) => $list->push($lettre->modele)),
             'cvs' => $lettre->client->cvs()->latest()->get(),
-            'values' => $lettre->only(['modele_id', 'cv_id', 'nom_complet', 'email', 'telephone', 'adresse', 'ville', 'entreprise', 'destinataire', 'poste', 'offre', 'corps']),
+            'values' => $lettre->only(['modele_id', 'cv_id', 'nom_complet', 'email', 'telephone', 'adresse', 'ville', 'entreprise', 'destinataire', 'poste', 'offre', 'corps', 'type', 'objet'])
+                + ['infos' => (array) $lettre->infos, 'actives' => $lettre->rubriquesCochees()],
             'iaDisponible' => Claude::disponible(),
             'action' => route('letter.update', $lettre),
         ]);
@@ -143,8 +152,9 @@ class LetterController extends Controller
         $user = $request->user();
         $data = $this->validated($request, $lettre->client, $lettre);
 
-        DB::transaction(function () use ($data, $user, $lettre) {
-            $lettre->fill($data);
+        DB::transaction(function () use ($request, $data, $user, $lettre) {
+            $lettre->fill($this->champs($data));
+            $this->preparer($request, $lettre, $data);
             $lettre->cv_id = $data['cv_id'] ?? null;
             $this->applyModele($lettre, $data['modele_id']);
 
@@ -181,13 +191,17 @@ class LetterController extends Controller
         $data = $request->validate([
             'client_id' => ['required', 'integer', 'exists:clients,id'],
             'cv_id' => ['nullable', 'integer'],
-            'poste' => ['required', 'string', 'max:255'],
+            'type' => ['nullable', Rule::in(array_keys(LettreTypes::TYPES))],
+            'poste' => [Rule::requiredIf(fn () => (LettreTypes::de($request->input('type'))['poste'][1] ?? false)), 'nullable', 'string', 'max:255'],
             'entreprise' => ['required', 'string', 'max:255'],
             'destinataire' => ['nullable', 'string', 'max:255'],
             'offre' => ['nullable', 'string', 'max:10000'],
+            'objet' => ['nullable', 'string', 'max:255'],
+            'infos' => ['nullable', 'array'],
+            'infos.*' => ['nullable', 'string', 'max:500'],
         ], [
             'poste.required' => 'Indiquez d\'abord le poste visé.',
-            'entreprise.required' => 'Indiquez d\'abord l\'entreprise.',
+            'entreprise.required' => 'Indiquez d\'abord la structure à qui vous écrivez.',
         ]);
 
         $user = $request->user();
@@ -198,7 +212,7 @@ class LetterController extends Controller
             ? Cv::with('experiences', 'educations', 'skills')->where('client_id', $client->id)->find($data['cv_id'])
             : null;
 
-        $redaction = new LettreRedaction($data + ['civilite' => $client->civilite], $cv);
+        $redaction = new LettreRedaction($data + ['civilite' => $client->civilite, 'cv_joint' => $cv !== null], $cv);
 
         try {
             return response()->json(['corps' => $redaction->redigerAvecIa(), 'source' => 'ia']);
@@ -209,6 +223,19 @@ class LetterController extends Controller
                 'message' => $e->getMessage().' Voici un brouillon construit à partir du CV : relisez-le et complétez-le.',
             ]);
         }
+    }
+
+    /**
+     * La lettre proposée d'office avec le CV : celle de la même couleur pour un modèle livré,
+     * la lettre réglable « assortie au CV » pour un modèle réglable ; sinon la première de la liste.
+     */
+    private function lettreAssortie($modeles, ?Cv $cv): ?Modele
+    {
+        $assortie = $cv?->template === CvTheme::VUE
+            ? $modeles->first(fn ($m) => $m->vue === CvTheme::VUE && (($m->reglages['source'] ?? 'cv') === 'cv'))
+            : $modeles->firstWhere('vue', LettreWord::CV_ASSORTIS[$cv?->template] ?? null);
+
+        return $assortie ?? $modeles->first();
     }
 
     public function pdf(Lettre $lettre)
@@ -230,6 +257,24 @@ class LetterController extends Controller
         return $pdf->stream('lettre-de-motivation.pdf');
     }
 
+    /**
+     * La lettre en Word. Comme pour le CV, elle n'est donnée au client qu'une fois payée.
+     */
+    public function word(Request $request, Lettre $lettre)
+    {
+        $this->authorize('view', $lettre);
+
+        if (! Acces::complet($request->user(), $lettre)) {
+            return back()->with('erreur', 'Le fichier Word est disponible une fois la lettre payée. En attendant, vous pouvez voir l\'aperçu PDF.');
+        }
+
+        $nom = 'Lettre '.str_replace(['/', '\\'], '-', $lettre->nom_complet).'.docx';
+
+        return response()->download((new LettreWord($lettre))->enregistrerTemporaire(), $nom, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ])->deleteFileAfterSend();
+    }
+
     private function validated(Request $request, Client $client, ?Lettre $lettre = null): array
     {
         return $request->validate([
@@ -247,7 +292,13 @@ class LetterController extends Controller
             'ville' => ['nullable', 'string', 'max:255'],
             'entreprise' => ['required', 'string', 'max:255'],
             'destinataire' => ['nullable', 'string', 'max:255'],
-            'poste' => ['required', 'string', 'max:255'],
+            'type' => ['nullable', Rule::in(array_keys(LettreTypes::TYPES))],
+            'poste' => [Rule::requiredIf(fn () => (LettreTypes::de($request->input('type'))['poste'][1] ?? false)), 'nullable', 'string', 'max:255'],
+            'objet' => [Rule::requiredIf(fn () => $request->input('type') === 'autre'), 'nullable', 'string', 'max:255'],
+            'infos' => ['nullable', 'array'],
+            'infos.*' => ['nullable', 'string', 'max:2000'],
+            'actives' => ['nullable', 'array'],
+            'actives.*' => ['string', Rule::in(array_keys(LettreTypes::RUBRIQUES))],
             'offre' => ['nullable', 'string', 'max:10000'],
             'corps' => ['required', 'string', 'max:10000', function ($attribut, $valeur, $echec) {
                 if (preg_match(self::TROU, (string) $valeur, $m)) {
@@ -257,7 +308,33 @@ class LetterController extends Controller
         ], [
             'modele_id.required' => 'Choisissez un modèle de lettre.',
             'cv_id.exists' => 'Ce CV n\'appartient pas à ce client.',
+            'objet.required' => 'Indiquez l\'objet de la lettre.',
+            'poste.required' => 'Indiquez le poste visé.',
         ]);
+    }
+
+    /**
+     * Type, champs propres au type et rubriques cochées. Les champs d'un autre type sont écartés ;
+     * sans « rubriques_choisies » (ancien formulaire), le choix enregistré est gardé.
+     */
+    private function preparer(Request $request, Lettre $lettre, array $data): void
+    {
+        $lettre->type = $data['type'] ?? $lettre->type ?? LettreTypes::DEFAUT;
+        $permis = array_merge(array_keys(LettreTypes::de($lettre->type)['champs']), ['qualite', 'references', 'pieces', 'copie']);
+        $infos = array_filter(array_map(fn ($v) => trim((string) $v), array_intersect_key((array) ($data['infos'] ?? []), array_flip($permis))), fn ($v) => $v !== '');
+        if ($request->has('infos')) {
+            $lettre->infos = $infos ?: null;
+        }
+        if ($request->has('rubriques_choisies')) {
+            $lettre->rubriques_actives = array_values(array_intersect(array_keys(LettreTypes::RUBRIQUES), $data['actives'] ?? []));
+        }
+    }
+
+    /** Les champs simples de la lettre (le type, les infos et les rubriques sont traités à part). */
+    private function champs(array $data): array
+    {
+        return array_intersect_key($data, array_flip(['nom_complet', 'email', 'telephone', 'adresse', 'ville', 'entreprise', 'destinataire', 'poste', 'objet', 'offre', 'corps']))
+            + ['poste' => null, 'objet' => null];
     }
 
     private function applyModele(Lettre $lettre, int|string $modeleId): void

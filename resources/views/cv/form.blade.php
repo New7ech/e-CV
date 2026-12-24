@@ -23,6 +23,20 @@
         'experiences' => $liste('experiences', $values['experiences'], ['poste' => '', 'entreprise' => '', 'periode' => '', 'description' => '']),
         'educations' => $liste('educations', $values['educations'], ['diplome' => '', 'etablissement' => '', 'dates' => '']),
         'skills' => $liste('skills', $values['skills'], ['nom' => '', 'niveau' => '']),
+        // Rubriques cochées et contenu des rubriques facultatives (stages, certifications…).
+        'actives' => array_values(old('actives', old('rubriques_choisies') ? [] : ($values['actives'] ?? array_keys(\App\Support\CvRubriques::HABITUELLES)))),
+        'rubriques' => (function () use ($values) {
+            $saisies = old('rubriques', $values['rubriques'] ?? []);
+            $r = [];
+            foreach (array_keys(\App\Support\CvRubriques::LISTES) as $cle) {
+                $r[$cle] = array_values($saisies[$cle] ?? []) ?: [['titre' => '', 'lieu' => '', 'date' => '', 'details' => '']];
+            }
+            $r['infos'] = array_merge(array_fill_keys(array_keys(\App\Support\CvRubriques::INFOS), ''), (array) ($saisies['infos'] ?? []));
+            $r['logiciels'] = (string) ($saisies['logiciels'] ?? '');
+            $r['qualites'] = (string) ($saisies['qualites'] ?? '');
+
+            return $r;
+        })(),
     ];
 @endphp
 
@@ -73,8 +87,10 @@
                     <p class="mt-2 text-sm text-gray-600"><a href="{{ route('modeles.index') }}" target="_blank" class="text-blue-600 hover:underline">Voir les modèles en aperçu</a></p>
                 </section>
 
+                @include('cv.rubriques', ['partie' => 'choix'])
+
                 <section class="mb-8 bg-white rounded-lg shadow-lg p-6">
-                    <h2 class="text-2xl font-bold border-b pb-2 mb-4">Informations personnelles</h2>
+                    <h2 class="text-2xl font-bold border-b pb-2 mb-4">Identité et coordonnées</h2>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label for="prenom" class="block text-gray-700 font-bold mb-1">Prénom</label>
@@ -108,16 +124,18 @@
                                 <label class="mt-1 inline-flex items-center gap-2 text-sm"><input type="checkbox" name="retirer_photo" value="1"> Retirer la photo</label>
                             @endif
                         </div>
-                        <div class="md:col-span-2">
+                        <div class="md:col-span-2" data-aide-bloc x-show="actives.includes('profil')" x-cloak>
                             <label for="objectif" class="block text-gray-700 font-bold mb-1">Objectif / résumé</label>
                             <textarea id="objectif" name="objectif" rows="4" class="w-full px-3 py-2 border rounded-lg" x-model="objectif"></textarea>
+                            @include('partials.aide-bouton', ['aide' => 'profil', 'libelle' => 'Proposer un profil'])
+                            <p class="mt-1 text-sm text-gray-600">Écrit à partir du métier, des expériences, des formations et des compétences : remplissez-les d'abord.</p>
                         </div>
-                        <div>
+                        <div x-show="actives.includes('langues')" x-cloak>
                             <label for="langues" class="block text-gray-700 font-bold mb-1">Langues</label>
                             <textarea id="langues" name="langues" rows="3" class="w-full px-3 py-2 border rounded-lg" placeholder="Français : courant&#10;Anglais : intermédiaire&#10;Mooré : langue maternelle">{{ old('langues', $values['langues'] ?? '') }}</textarea>
                             <p class="mt-1 text-sm text-gray-600">Une langue par ligne, sous la forme « Langue : niveau ».</p>
                         </div>
-                        <div>
+                        <div x-show="actives.includes('interets')" x-cloak>
                             <label for="interets" class="block text-gray-700 font-bold mb-1">Centres d'intérêt</label>
                             <textarea id="interets" name="interets" rows="3" class="w-full px-3 py-2 border rounded-lg" placeholder="Lecture&#10;Football">{{ old('interets', $values['interets'] ?? '') }}</textarea>
                             <p class="mt-1 text-sm text-gray-600">Un par ligne.</p>
@@ -125,7 +143,9 @@
                     </div>
                 </section>
 
-                @include('partials.parcours-fields')
+                @include('partials.parcours-fields', ['choixRubriques' => true])
+
+                @include('cv.rubriques', ['partie' => 'champs'])
 
                 @unless ($cv)
                     <label class="mb-6 flex items-start gap-3">
@@ -154,12 +174,12 @@
                 <p class="text-gray-600" x-text="[email, telephone, adresse].filter(Boolean).join(' | ')"></p>
             </header>
 
-            <section class="mb-6" x-show="objectif">
+            <section class="mb-6" x-show="objectif && actives.includes('profil')">
                 <h3 class="text-xl font-bold border-b-2 border-gray-300 pb-1 mb-2">Objectif</h3>
                 <p x-text="objectif"></p>
             </section>
 
-            <section class="mb-6" x-show="experiences.some(e => e.poste || e.entreprise)">
+            <section class="mb-6" x-show="actives.includes('experiences') && experiences.some(e => e.poste || e.entreprise)">
                 <h3 class="text-xl font-bold border-b-2 border-gray-300 pb-1 mb-2">Expériences professionnelles</h3>
                 <template x-for="(exp, i) in experiences" :key="'e' + i">
                     <div class="mb-3">
@@ -168,12 +188,12 @@
                             <p class="text-gray-600" x-text="exp.periode"></p>
                         </div>
                         <p class="text-gray-700" x-text="exp.entreprise"></p>
-                        <p class="mt-1" x-text="exp.description"></p>
+                        <p class="mt-1 whitespace-pre-line" x-text="exp.description"></p>
                     </div>
                 </template>
             </section>
 
-            <section class="mb-6" x-show="educations.some(e => e.diplome || e.etablissement)">
+            <section class="mb-6" x-show="actives.includes('formation') && educations.some(e => e.diplome || e.etablissement)">
                 <h3 class="text-xl font-bold border-b-2 border-gray-300 pb-1 mb-2">Formation</h3>
                 <template x-for="(edu, i) in educations" :key="'f' + i">
                     <div class="mb-3">
@@ -186,7 +206,23 @@
                 </template>
             </section>
 
-            <section x-show="skills.some(s => s.nom)">
+            @foreach (\App\Support\CvRubriques::LISTES as $cle => $rubrique)
+                <section class="mb-6" x-show="actives.includes('{{ $cle }}') && rubriques.{{ $cle }}.some(e => e.titre)">
+                    <h3 class="text-xl font-bold border-b-2 border-gray-300 pb-1 mb-2">{{ $rubrique['titre'] }}</h3>
+                    <template x-for="(el, i) in rubriques.{{ $cle }}" :key="'p{{ $cle }}' + i">
+                        <div class="mb-2" x-show="el.titre">
+                            <div class="flex justify-between gap-4">
+                                <h4 class="font-semibold" x-text="el.titre"></h4>
+                                <p class="text-gray-600" x-text="el.date"></p>
+                            </div>
+                            <p class="text-gray-700" x-text="el.lieu"></p>
+                            <p class="mt-1 whitespace-pre-line" x-text="el.details"></p>
+                        </div>
+                    </template>
+                </section>
+            @endforeach
+
+            <section x-show="actives.includes('competences') && skills.some(s => s.nom)">
                 <h3 class="text-xl font-bold border-b-2 border-gray-300 pb-1 mb-2">Compétences</h3>
                 <div class="flex flex-wrap gap-2">
                     <template x-for="(skill, i) in skills" :key="'c' + i">
@@ -197,4 +233,5 @@
             <p class="mt-8 text-xs text-gray-400">La mise en page finale est celle du modèle choisi, visible dans le PDF.</p>
         </aside>
     </div>
+    @include('partials.aide-redaction', ['civilite' => $client?->civilite])
 @endsection

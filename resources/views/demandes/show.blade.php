@@ -32,7 +32,7 @@
                     @php($complet = \App\Paiement\Acces::complet($user, $document))
                     <p class="mb-4">
                         @if ($estLettre)
-                            Lettre pour {{ $document->entreprise }} ({{ $document->poste }})
+                            Lettre : {{ $document->resume() }}
                         @elseif ($estMemoire)
                             Mémoire « {{ $document->titre }} »
                         @else
@@ -56,9 +56,9 @@
                         @else
                             <a target="_blank" class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-2 px-4 rounded"
                                href="{{ $estLettre ? route('letter.pdf', $document) : route('cv.pdf', ['cv' => $document, 'template' => $document->template]) }}">{{ $complet ? 'Voir le PDF' : 'Voir l\'aperçu PDF' }}</a>
-                            @if (! $estLettre && $complet)
+                            @if ($complet)
                                 <a class="bg-blue-700 hover:bg-blue-800 text-white font-bold py-2 px-4 rounded"
-                                   href="{{ route('cv.word', ['cv' => $document, 'template' => $document->template]) }}">Télécharger en Word</a>
+                                   href="{{ $estLettre ? route('letter.word', $document) : route('cv.word', ['cv' => $document, 'template' => $document->template]) }}">Télécharger en Word</a>
                             @endif
                         @endif
                         @can('update', $document)

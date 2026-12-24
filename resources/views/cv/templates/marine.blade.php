@@ -1,6 +1,8 @@
 @php
     // Modèle figé « Marine et or » : la mise en page ne change pas, seules les données changent.
     // Écrit pour dompdf : positions en mm, pas de flexbox, interlignes sans unité.
+    // La colonne de gauche est posée à une place fixe ; celle de droite suit le cours normal
+    // et passe à la page suivante. Les positions partent des marges de page (78,8 et 12 mm).
     $nomComplet = trim($cv->prenom.' '.$cv->nom);
     $tailleNom = min(40, round(40 * 14 / max(1, mb_strlen($nomComplet)), 1));
     $contact = array_values(array_filter([
@@ -8,9 +10,18 @@
         $cv->email ? ['icone' => 'mail', 'texte' => $cv->email] : null,
         $cv->adresse ? ['icone' => 'pin', 'texte' => $cv->adresse] : null,
     ]));
+    $contact = array_map(fn ($l) => $l + \App\Support\CvMesure::contact($l['texte'], 13, 55), $contact);
     $langues = $cv->languesListe();
     $interets = $cv->interetsListe();
     $competences = $cv->skills->pluck('nom')->filter()->values()->all();
+
+    // Ce qui ne tient pas à gauche est mis à la suite, à droite.
+    $lignesDe = fn (array $liste, float $pas) => collect($liste)->sum(fn ($l) => $pas + 6.7 * (\App\Support\CvMesure::lignes(is_array($l) ? implode(' : ', $l) : $l, 13.5, 58) - 1));
+    $lignesContact = collect($contact)->sum(fn ($l) => max(8.4, 5.7 * collect($l['lignes'])->sum(fn ($m) => \App\Support\CvMesure::lignes($m, 13, 54))));
+    $aGauche = \App\Support\CvMesure::quiTiennent([
+        'langues' => count($langues) ? 23.7 + $lignesDe($langues, 7.6) : 0,
+        'interets' => count($interets) ? 23.7 + $lignesDe($interets, 9.3) : 0,
+    ], 297 - 76.5 - 5 - 22.7 - $lignesContact);
 @endphp
 <!DOCTYPE html>
 <html lang="fr">
@@ -18,16 +29,17 @@
 <meta charset="UTF-8">
 <title>CV de {{ $nomComplet }}</title>
 <style>
-@page { size: A4; margin: 0; }
+@page { size: A4; margin: 12mm 11.2mm 10mm 78.8mm; }
 @font-face { font-family: 'Carlito'; font-weight: normal; src: url('{{ resource_path('fonts/Carlito-Regular.ttf') }}'); }
 @font-face { font-family: 'Carlito'; font-weight: bold; src: url('{{ resource_path('fonts/Carlito-Bold.ttf') }}'); }
-* { margin: 0; padding: 0; }
-body { font-family: 'Carlito', sans-serif; width: 210mm; height: 297mm; position: relative; color: #1A1A1A; }
-.colonne { position: absolute; left: 0; top: 0; width: 72mm; height: 297mm; background: #1B3358; }
-.barre-or { position: absolute; left: 202.7mm; top: 0; width: 7.3mm; height: 117mm; background: #E0A531; }
-.anneau { position: absolute; left: 6.2mm; top: 8.4mm; width: 58.5mm; height: 58.5mm; border-radius: 29.25mm; background: #E0A531; }
-.photo { position: absolute; left: 7.6mm; top: 9.8mm; width: 55.7mm; height: 55.7mm; }
-.pg { position: absolute; left: 0; top: 76.5mm; width: 72mm; color: #FFFFFF; }
+body, div, h1, h3, p, table, td { margin: 0; padding: 0; }
+.tete { page-break-inside: avoid; page-break-after: avoid; }
+body { font-family: 'Carlito', sans-serif; color: #1A1A1A; }
+.colonne { position: fixed; z-index: -3; left: -78.8mm; top: -12mm; width: 72mm; height: 297mm; background: #1B3358; }
+.barre-or { position: absolute; z-index: -2; left: 123.9mm; top: -12mm; width: 7.3mm; height: 117mm; background: #E0A531; }
+.anneau { position: absolute; left: -72.6mm; top: -3.6mm; width: 58.5mm; height: 58.5mm; border-radius: 29.25mm; background: #E0A531; }
+.photo { position: absolute; left: -71.2mm; top: -2.2mm; width: 55.7mm; height: 55.7mm; }
+.pg { position: absolute; left: -78.8mm; top: 64.5mm; width: 72mm; color: #FFFFFF; }
 .cadre { margin: 0 3mm 4.5mm 3mm; height: 8.6mm; border: 0.8mm solid #E0A531; border-radius: 5.1mm; text-align: center;
   font-size: 17pt; font-weight: bold; line-height: 1.068; }
 .contact { width: 67mm; margin: 0 0 8mm 3.5mm; font-size: 13pt; line-height: 1.0; border-collapse: collapse; }
@@ -37,7 +49,9 @@ body { font-family: 'Carlito', sans-serif; width: 210mm; height: 297mm; position
 .liste-g .p { padding-left: 4.5mm; text-indent: -4.5mm; }
 .liste-g.interets { line-height: 1.0; }
 .liste-g.interets .p { margin-bottom: 3.5mm; }
-.pd { position: absolute; left: 78.8mm; top: 6.5mm; width: 120mm; }
+.pd { margin-top: -5.5mm; }
+.section { page-break-after: avoid; }
+.insecable { page-break-inside: avoid; }
 .nom { font-size: {{ $tailleNom }}pt; font-weight: bold; line-height: 0.739; height: 14mm; }
 .nom .prenom { color: #E0A531; }
 .poste { font-size: 15pt; font-weight: bold; margin-top: 6.8mm; line-height: 1.0; }
@@ -65,11 +79,11 @@ body { font-family: 'Carlito', sans-serif; width: 210mm; height: 297mm; position
         @foreach ($contact as $ligne)
             <tr>
                 <td style="width: 11mm"><img src="{{ public_path('images/cv/ic_'.$ligne['icone'].'.png') }}" alt=""></td>
-                <td>{{ $ligne['texte'] }}</td>
+                <td style="font-size: {{ $ligne['taille'] }}pt">{!! implode('<br>', array_map('e', $ligne['lignes'])) !!}</td>
             </tr>
         @endforeach
     </table>
-    @if (count($langues))
+    @if (in_array('langues', $aGauche, true))
         <div class="cadre">LANGUES</div>
         <div class="liste-g">
             @foreach ($langues as $langue)
@@ -77,7 +91,7 @@ body { font-family: 'Carlito', sans-serif; width: 210mm; height: 297mm; position
             @endforeach
         </div>
     @endif
-    @if (count($interets))
+    @if (in_array('interets', $aGauche, true))
         <div class="cadre">CENTRES D’INTÉRÊT</div>
         <div class="liste-g interets">
             @foreach ($interets as $interet)
@@ -99,7 +113,8 @@ body { font-family: 'Carlito', sans-serif; width: 210mm; height: 297mm; position
     @if ($cv->experiences->count())
         <div class="section">EXPÉRIENCE</div>
         @foreach ($cv->experiences as $experience)
-            <div class="bloc">
+            <div class="bloc {{ \App\Support\CvMesure::insecable($experience->description) ? 'insecable' : '' }}">
+                <div class="tete">
                 @if ($experience->periode)
                     <div><span class="date">{{ $experience->periode }}</span></div>
                 @endif
@@ -107,6 +122,7 @@ body { font-family: 'Carlito', sans-serif; width: 210mm; height: 297mm; position
                 @if ($experience->entreprise)
                     <div>{{ $experience->entreprise }}</div>
                 @endif
+                </div>
                 @foreach (\App\Models\Cv::lignes($experience->description) as $tache)
                     <div>{{ $tache }}</div>
                 @endforeach
@@ -116,7 +132,7 @@ body { font-family: 'Carlito', sans-serif; width: 210mm; height: 297mm; position
     @if ($cv->educations->count())
         <div class="section">FORMATION</div>
         @foreach ($cv->educations as $education)
-            <div class="bloc">
+            <div class="bloc insecable">
                 @if ($education->dates)
                     <div><span class="date">{{ $education->dates }}</span></div>
                 @endif
@@ -135,6 +151,22 @@ body { font-family: 'Carlito', sans-serif; width: 210mm; height: 297mm; position
                 </tr>
             @endforeach
         </table>
+    @endif
+    @if (count($langues) && ! in_array('langues', $aGauche, true))
+        <div class="section">LANGUES</div>
+        <div class="bloc">
+            @foreach ($langues as $langue)
+                <div><b>{{ $langue['nom'] }}</b>@if ($langue['niveau']) : {{ $langue['niveau'] }}@endif</div>
+            @endforeach
+        </div>
+    @endif
+    @if (count($interets) && ! in_array('interets', $aGauche, true))
+        <div class="section">CENTRES D’INTÉRÊT</div>
+        <div class="bloc">
+            @foreach ($interets as $interet)
+                <div>{{ $interet }}</div>
+            @endforeach
+        </div>
     @endif
 </div>
 </body>

@@ -6,6 +6,7 @@ use App\Models\Demande;
 use App\Models\Historique;
 use App\Models\Paiement;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Les paiements d'e-CV : choix du pilote, ouverture d'un paiement en ligne,
@@ -77,11 +78,12 @@ class Paiements
     }
 
     /**
-     * Demande au service où en est un paiement en attente, et l'enregistre.
+     * Demande au service où en est un paiement, et l'enregistre. Un paiement non
+     * abouti est redemandé aussi : le client a pu payer ensuite sur la même page.
      */
     public function actualiser(Paiement $paiement): Paiement
     {
-        if (! $paiement->estEnAttente() || $paiement->pilote !== $this->nomDuPilote()) {
+        if (! $paiement->peutAboutir() || $paiement->pilote !== $this->nomDuPilote()) {
             return $paiement;
         }
 
@@ -89,7 +91,8 @@ class Paiements
     }
 
     /**
-     * Interroge le service pour les paiements en ligne restés en attente :
+     * Interroge le service pour les paiements en ligne restés en attente (et
+     * pendant deux heures pour ceux qui n'ont pas abouti) :
      * utile quand son avis n'a pas pu arriver (serveur pas encore en ligne,
      * coupure réseau…). Renvoie le nombre de paiements qui ont changé.
      */
@@ -100,11 +103,14 @@ class Paiements
         }
 
         $changes = 0;
-        Paiement::where('statut', Paiement::STATUT_EN_ATTENTE)
-            ->where('pilote', $this->nomDuPilote())
-            ->where('created_at', '>=', now()->subHours($heures))
+        Paiement::where('pilote', $this->nomDuPilote())
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('statut', Paiement::STATUT_EN_ATTENTE)->where('created_at', '>=', now()->subHours($heures)))
+                ->orWhere(fn ($q) => $q->where('statut', Paiement::STATUT_ECHOUE)->whereNotNull('jeton')->where('created_at', '>=', now()->subHours(2))))
+            ->get()
             ->each(function (Paiement $paiement) use (&$changes) {
-                if (! $this->actualiser($paiement)->estEnAttente()) {
+                $avant = $paiement->statut;
+                if ($this->actualiser($paiement)->statut !== $avant) {
                     $changes++;
                 }
             });
@@ -113,12 +119,24 @@ class Paiements
     }
 
     /**
-     * Enregistre la réponse du service. Un paiement déjà réussi ne change plus,
-     * et un montant différent de celui demandé fait échouer le paiement.
+     * Enregistre la réponse du service. Un paiement réussi ou annulé ne change plus,
+     * et un montant différent de celui demandé fait échouer le paiement. Un paiement
+     * non abouti peut encore réussir : l'argent reçu compte toujours.
      */
     public function appliquer(Paiement $paiement, Resultat $resultat): Paiement
     {
-        if (! $paiement->estEnAttente() || $resultat->statut === Paiement::STATUT_EN_ATTENTE) {
+        // L'avis du service et le retour du client arrivent souvent en même temps :
+        // chacun attend son tour et relit l'état avant d'écrire.
+        return DB::transaction(function () use ($paiement, $resultat) {
+            Paiement::whereKey($paiement->getKey())->lockForUpdate()->first();
+
+            return $this->enregistrerResultat($paiement->refresh(), $resultat);
+        });
+    }
+
+    private function enregistrerResultat(Paiement $paiement, Resultat $resultat): Paiement
+    {
+        if (! $paiement->peutAboutir() || $resultat->statut === Paiement::STATUT_EN_ATTENTE) {
             return $paiement;
         }
 
@@ -126,9 +144,15 @@ class Paiements
             $resultat = Resultat::echoue('Montant reçu ('.$resultat->montant.') différent du montant demandé ('.$paiement->montant.').');
         }
 
+        // Toujours non abouti : déjà noté, rien de nouveau.
+        if (! $paiement->estEnAttente() && $resultat->statut !== Paiement::STATUT_REUSSI) {
+            return $paiement;
+        }
+
         $demande = $paiement->demande;
 
         if ($resultat->statut === Paiement::STATUT_REUSSI) {
+            $paiement->motif = null;
             if (in_array($resultat->moyen, Paiement::MOYENS_EN_LIGNE, true)) {
                 $paiement->moyen = $resultat->moyen;
             }

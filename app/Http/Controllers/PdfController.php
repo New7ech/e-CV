@@ -31,7 +31,8 @@ class PdfController extends Controller
             abort(404, "Ce modèle n'existe pas.");
         }
 
-        $pdf = Pdf::loadView(Modele::viewNameFor(Modele::TYPE_CV, $template), ['cv' => $cv]);
+        // Seules les rubriques cochées paraissent.
+        $pdf = Pdf::loadView(Modele::viewNameFor(Modele::TYPE_CV, $template), ['cv' => $cv->avecChoix()]);
 
         // Avant paiement, le client voit un aperçu marqué « non payé ».
         if (! Acces::complet($request->user(), $cv)) {
@@ -58,8 +59,8 @@ class PdfController extends Controller
             return back()->with('erreur', 'Le fichier Word est disponible une fois le CV payé. En attendant, vous pouvez voir l\'aperçu PDF.');
         }
 
-        $chemin = (new CvWord($cv, $template))->enregistrerTemporaire();
-        $nom = 'CV '.trim($cv->prenom.' '.$cv->nom).'.docx';
+        $chemin = (new CvWord($cv->avecChoix(), $template))->enregistrerTemporaire();
+        $nom = 'CV '.str_replace(['/', '\\'], '-', trim($cv->prenom.' '.$cv->nom)).'.docx';
 
         return response()->download($chemin, $nom, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

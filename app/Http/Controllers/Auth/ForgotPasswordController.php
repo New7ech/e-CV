@@ -25,12 +25,9 @@ class ForgotPasswordController extends Controller
             'email' => ['required', 'email'],
         ]);
 
-        $status = Password::sendResetLink($request->only('email'));
-
-        if ($status === Password::RESET_THROTTLED) {
-            return back()->withInput($request->only('email'))
-                ->withErrors(['email' => __($status)]);
-        }
+        // Même réponse aussi quand un lien vient déjà de partir : « patientez »
+        // n'apparaîtrait que pour une adresse qui a un compte.
+        Password::sendResetLink($request->only('email'));
 
         return back()->with('status', __(Password::RESET_LINK_SENT));
     }

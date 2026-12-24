@@ -1,40 +1,58 @@
-version: '3.9'
+# e-CV en local : docker compose up -d, puis http://localhost:8001
+# Les fichiers du projet sont utilisés directement : une modification se voit
+# en rechargeant la page. Les réglages viennent de .env, sauf ceux d'« environment ».
+name: e-cv
 
 services:
   app:
     build:
       context: .
-      dockerfile: Dockerfile
-    image: laravel-app:dev
+      dockerfile: dockerfile
+      target: base
+    image: e-cv-app:dev
     working_dir: /var/www
-    user: "1000:1000"
     volumes:
       - .:/var/www
-      - node_modules:/var/www/node_modules
-    env_file:
-      - .env
-    command: >
-      bash -c "php artisan migrate --force || true && php artisan db:seed --force || true && php-fpm"
+      # Une copie de vendor/ dans Docker : lue sur le disque Windows, chaque page
+      # prendrait plusieurs secondes. Elle est refaite quand composer.lock change.
+      - vendor:/var/www/vendor
+      - ./vendor:/vendor-windows:ro
+    environment:
+      APP_URL: http://localhost:8001
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: dbcv
+      DB_USERNAME: dbcv
+      DB_PASSWORD: secret
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: smtp
+      MAIL_HOST: mailhog
+      MAIL_PORT: 1025
+    command:
+      - bash
+      - -c
+      - |
+        if ! cmp -s composer.lock vendor/.composer.lock; then
+          echo "Copie de vendor/ (quelques minutes, une seule fois)..."
+          tar -C /vendor-windows -cf - . | tar -C vendor -xf - && cp composer.lock vendor/.composer.lock
+        fi
+        php artisan migrate --force && exec php-fpm
     depends_on:
       mysql:
         condition: service_healthy
-      redis:
-        condition: service_started
-    networks:
-      - app-network
 
   nginx:
     image: nginx:stable-alpine
     ports:
-      - "8001:80"
+      - "127.0.0.1:8001:80"
     volumes:
       - ./nginx/dev.conf:/etc/nginx/conf.d/default.conf:ro
       - .:/var/www:ro
     depends_on:
       - app
-    networks:
-      - app-network
 
+  # La base de Docker, séparée de celle de XAMPP.
   mysql:
     image: mysql:8.0
     environment:
@@ -45,56 +63,41 @@ services:
     volumes:
       - mysql_data_dev:/var/lib/mysql
     ports:
-      - "3307:3306"
+      - "127.0.0.1:3307:3306"
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-udbcv", "-psecret"]
-      interval: 10s
+      # 127.0.0.1 et non localhost : MySQL n'y répond qu'une fois vraiment prêt.
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-udbcv", "-psecret"]
+      interval: 5s
       timeout: 5s
-      retries: 5
-    networks:
-      - app-network
+      retries: 40
 
-  redis:
-    image: redis:alpine
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - redis_data_dev:/data
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - app-network
-
+  # Les e-mails envoyés par e-CV arrivent ici : http://localhost:8025
   mailhog:
     image: mailhog/mailhog
     ports:
-      - "1025:1025"
-      - "8025:8025"
-    networks:
-      - app-network
+      - "127.0.0.1:8025:8025"
 
+  # Facultatifs : docker compose --profile outils up -d
   phpmyadmin:
     image: phpmyadmin/phpmyadmin
+    profiles: ["outils"]
     environment:
       PMA_HOST: mysql
       PMA_USER: root
       PMA_PASSWORD: secret
     ports:
-      - "8082:80"
+      - "127.0.0.1:8082:80"
     depends_on:
       - mysql
-    networks:
-      - app-network
+
+  redis:
+    image: redis:alpine
+    profiles: ["outils"]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data_dev:/data
 
 volumes:
   mysql_data_dev:
   redis_data_dev:
-  node_modules:
-
-networks:
-  app-network:
-    driver: bridge
+  vendor:

@@ -8,6 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 
 /**
  * Mon compte : la page sur les données personnelles et la suppression du compte.
@@ -16,12 +18,32 @@ class CompteController extends Controller
 {
     public function donnees()
     {
-        return view('compte.donnees', ['contact' => config('mail.from.address')]);
+        $contact = (string) config('mail.from.address');
+
+        // Tant que l'adresse n'est pas réglée dans .env, on ne donne pas celle d'exemple.
+        return view('compte.donnees', ['contact' => str_ends_with($contact, '@example.com') ? null : $contact]);
     }
 
     public function show(Request $request)
     {
         return view('compte.show', ['user' => $request->user()]);
+    }
+
+    /** Chacun change son mot de passe, par exemple celui, provisoire, donné par l'administrateur. */
+    public function motDePasse(Request $request)
+    {
+        $data = $request->validateWithBag('motdepasse', [
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'confirmed', Password::defaults()],
+        ], [
+            'current_password.required' => 'Entrez votre mot de passe actuel.',
+            'current_password.current_password' => 'Le mot de passe actuel ne correspond pas.',
+        ]);
+
+        $request->user()->forceFill(['password' => $data['password'], 'remember_token' => Str::random(60)])->save();
+        $request->session()->regenerate();
+
+        return redirect()->route('compte.show')->with('status', 'Votre mot de passe est changé.');
     }
 
     /**

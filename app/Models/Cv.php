@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasClientEdits;
+use App\Support\CvRubriques;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
@@ -30,6 +31,21 @@ class Cv extends Model
         'langues',
         'interets',
     ];
+
+    protected $casts = [
+        'rubriques' => 'array',
+        'rubriques_actives' => 'array',
+    ];
+
+    /** La photo disparaît du disque avec le CV. */
+    protected static function booted(): void
+    {
+        static::deleted(function (Cv $cv) {
+            if ($cv->photo) {
+                Storage::disk('public')->delete($cv->photo);
+            }
+        });
+    }
 
     /**
      * Découpe un texte saisi « une ligne par élément » en liste, sans les lignes vides.
@@ -64,6 +80,91 @@ class Cv extends Model
     public function interetsListe(): array
     {
         return self::lignes($this->interets);
+    }
+
+    /**
+     * Rubriques cochées pour paraître sur le CV ; sans choix enregistré, les rubriques habituelles.
+     *
+     * @return list<string>
+     */
+    public function rubriquesCochees(): array
+    {
+        return $this->rubriques_actives ?? array_keys(CvRubriques::HABITUELLES);
+    }
+
+    public function affiche(string $cle): bool
+    {
+        return in_array($cle, $this->rubriquesCochees(), true);
+    }
+
+    /**
+     * Éléments d'une nouvelle rubrique en liste (stages, certifications…), sans les vides.
+     *
+     * @return list<array{titre: string, lieu: string, date: string, details: string}>
+     */
+    public function elements(string $cle): array
+    {
+        return array_values(array_filter((array) ($this->rubriques[$cle] ?? []), fn ($e) => filled($e['titre'] ?? null)));
+    }
+
+    /**
+     * Lignes des informations personnelles (« Nationalité : burkinabè »…).
+     *
+     * @return list<string>
+     */
+    public function infosListe(): array
+    {
+        $lignes = [];
+        foreach (CvRubriques::INFOS as $cle => $libelle) {
+            $valeur = trim((string) ($this->rubriques['infos'][$cle] ?? ''));
+            if ($valeur !== '') {
+                $lignes[] = ($cle === 'naissance' ? 'Né(e) le' : $libelle.' :').' '.$valeur;
+            }
+        }
+
+        return $lignes;
+    }
+
+    /**
+     * Logiciels saisis « Excel : avancé », un par ligne.
+     *
+     * @return list<array{nom: string, niveau: string}>
+     */
+    public function logicielsListe(): array
+    {
+        return array_map(function ($ligne) {
+            [$nom, $niveau] = array_pad(array_map('trim', explode(':', $ligne, 2)), 2, '');
+
+            return ['nom' => $nom, 'niveau' => $niveau];
+        }, self::lignes($this->rubriques['logiciels'] ?? null));
+    }
+
+    /** @return list<string> */
+    public function qualitesListe(): array
+    {
+        return self::lignes($this->rubriques['qualites'] ?? null);
+    }
+
+    /**
+     * Le CV tel qu'il doit paraître : les rubriques habituelles décochées sont vidées.
+     * Sert à tous les modèles (PDF et Word) ; rien n'est enregistré.
+     */
+    public function avecChoix(): self
+    {
+        $this->loadMissing('experiences', 'educations', 'skills');
+        $cv = clone $this;
+        foreach (['profil' => 'objectif', 'langues' => 'langues', 'interets' => 'interets'] as $cle => $champ) {
+            if (! $cv->affiche($cle)) {
+                $cv->setAttribute($champ, null);
+            }
+        }
+        foreach (['experiences' => 'experiences', 'formation' => 'educations', 'competences' => 'skills'] as $cle => $relation) {
+            if (! $cv->affiche($cle)) {
+                $cv->setRelation($relation, collect());
+            }
+        }
+
+        return $cv;
     }
 
     /**

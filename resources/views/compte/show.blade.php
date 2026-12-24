@@ -23,6 +23,24 @@
             </p>
         </section>
 
+        <section class="bg-white rounded-lg shadow-lg p-6">
+            <h2 class="text-xl font-bold mb-2">Changer mon mot de passe</h2>
+            <form method="POST" action="{{ route('compte.motdepasse') }}" class="mt-4 space-y-3">
+                @csrf
+                @method('PUT')
+                @foreach (['current_password' => ['Mot de passe actuel', 'current-password'], 'password' => ['Nouveau mot de passe (8 caractères au moins)', 'new-password'], 'password_confirmation' => ['Retapez le nouveau mot de passe', 'new-password']] as $champ => [$libelle, $aide])
+                    <label class="block">
+                        <span class="text-sm font-semibold">{{ $libelle }}</span>
+                        <input type="password" name="{{ $champ }}" required autocomplete="{{ $aide }}" class="mt-1 w-full px-3 py-2 border rounded-lg">
+                    </label>
+                    @error($champ, 'motdepasse')
+                        <p class="text-sm text-red-700">{{ $message }}</p>
+                    @enderror
+                @endforeach
+                <button type="submit" class="w-full sm:w-auto bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded">Changer le mot de passe</button>
+            </form>
+        </section>
+
         @if ($user->isClient())
             <section class="bg-white rounded-lg shadow-lg p-6 border border-red-200">
                 <h2 class="text-xl font-bold mb-2 text-red-700">Supprimer mon compte</h2>

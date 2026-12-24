@@ -24,9 +24,12 @@ class Claude
     }
 
     /**
+     * Le modèle réfléchit avant d'écrire et cette réflexion compte dans $maxTokens :
+     * un plafond trop bas couperait le texte.
+     *
      * @throws IaIndisponible si la clé manque ou si l'appel échoue.
      */
-    public static function ecrire(string $systeme, string $consigne, int $maxTokens = 2000): string
+    public static function ecrire(string $systeme, string $consigne, int $maxTokens = 8000): string
     {
         if (! self::disponible()) {
             throw new IaIndisponible('La rédaction par l\'IA n\'est pas configurée (clé ANTHROPIC_API_KEY absente).');
@@ -42,6 +45,7 @@ class Claude
                 ->post(self::URL, [
                     'model' => config('services.anthropic.model'),
                     'max_tokens' => $maxTokens,
+                    'output_config' => ['effort' => 'low'],
                     'system' => $systeme,
                     'messages' => [['role' => 'user', 'content' => $consigne]],
                 ]);
@@ -55,6 +59,11 @@ class Claude
             throw new IaIndisponible($reponse->status() === 401
                 ? 'La clé de l\'IA est refusée : vérifiez ANTHROPIC_API_KEY.'
                 : 'Le service d\'IA n\'a pas répondu correctement. Réessayez dans un instant.');
+        }
+
+        // Un texte coupé en route ou refusé ne doit pas passer pour un texte fini.
+        if (in_array($reponse->json('stop_reason'), ['max_tokens', 'refusal'], true)) {
+            throw new IaIndisponible('Le service d\'IA n\'a pas pu terminer le texte. Réessayez.');
         }
 
         $texte = collect($reponse->json('content', []))

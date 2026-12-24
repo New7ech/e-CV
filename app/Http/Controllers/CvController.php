@@ -8,6 +8,8 @@ use App\Models\Cv;
 use App\Models\Demande;
 use App\Models\Historique;
 use App\Models\Modele;
+use App\Support\CvRubriques;
+use App\Support\Photo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -77,7 +79,8 @@ class CvController extends Controller
             $cv->modele_id = $modele->id;
             $cv->client_id = $client->id;
             $cv->created_by = $user->id;
-            $cv->photo = $request->hasFile('photo') ? $request->file('photo')->store('photos', 'public') : null;
+            $cv->photo = $request->hasFile('photo') ? Photo::enregistrer($request->file('photo')) : null;
+            $this->fillRubriques($request, $cv, $data);
             $cv->save();
 
             $this->saveParcours($cv, $data);
@@ -130,6 +133,8 @@ class CvController extends Controller
                 'experiences' => $cv->experiences->map->only(['poste', 'entreprise', 'periode', 'description'])->values()->all(),
                 'educations' => $cv->educations->map->only(['diplome', 'etablissement', 'dates'])->values()->all(),
                 'skills' => $cv->skills->map->only(['nom', 'niveau'])->values()->all(),
+                'rubriques' => (array) $cv->rubriques,
+                'actives' => $cv->rubriquesCochees(),
             ],
             'ficheVide' => false,
             'action' => route('cv.update', $cv),
@@ -148,12 +153,13 @@ class CvController extends Controller
             $cv->fill($this->cvFields($data));
             $cv->template = $modele->vue;
             $cv->modele_id = $modele->id;
+            $this->fillRubriques($request, $cv, $data);
 
             if ($request->hasFile('photo')) {
                 if ($cv->photo) {
                     Storage::disk('public')->delete($cv->photo);
                 }
-                $cv->photo = $request->file('photo')->store('photos', 'public');
+                $cv->photo = Photo::enregistrer($request->file('photo'));
             } elseif ($request->boolean('retirer_photo') && $cv->photo) {
                 Storage::disk('public')->delete($cv->photo);
                 $cv->photo = null;
@@ -189,6 +195,19 @@ class CvController extends Controller
     }
 
     /**
+     * Les rubriques facultatives et celles cochées pour paraître sur le CV. Le formulaire envoie
+     * « rubriques_choisies » : sans lui (ancien formulaire), le choix enregistré est gardé.
+     */
+    private function fillRubriques(Request $request, Cv $cv, array $data): void
+    {
+        if (! $request->has('rubriques_choisies')) {
+            return;
+        }
+        $cv->rubriques = CvRubriques::nettoyer($data['rubriques'] ?? []) ?: null;
+        $cv->rubriques_actives = array_values(array_intersect(array_keys(CvRubriques::toutes()), $data['actives'] ?? []));
+    }
+
+    /**
      * Les champs simples du CV (la photo et le modèle sont traités à part).
      */
     private function cvFields(array $data): array
@@ -214,10 +233,24 @@ class CvController extends Controller
             'titre' => 'nullable|string|max:120',
             'langues' => 'nullable|string|max:1000',
             'interets' => 'nullable|string|max:1000',
-            'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:8192|dimensions:max_width=8000,max_height=8000',
             'modele_id' => ['nullable', 'integer', Rule::exists('modeles', 'id')->where('type_document', Modele::TYPE_CV)],
             'template' => ['required_without:modele_id', 'nullable', 'string', Rule::in($vues)],
-        ] + $this->parcoursRules());
+            'actives' => ['nullable', 'array'],
+            'actives.*' => ['string', Rule::in(array_keys(CvRubriques::toutes()))],
+            'rubriques' => ['nullable', 'array'],
+            'rubriques.*' => ['nullable'],
+            'rubriques.*.*.titre' => ['nullable', 'string', 'max:255'],
+            'rubriques.*.*.lieu' => ['nullable', 'string', 'max:255'],
+            'rubriques.*.*.date' => ['nullable', 'string', 'max:100'],
+            'rubriques.*.*.details' => ['nullable', 'string', 'max:3000'],
+            'rubriques.infos.*' => ['nullable', 'string', 'max:150'],
+            'rubriques.logiciels' => ['nullable', 'string', 'max:1000'],
+            'rubriques.qualites' => ['nullable', 'string', 'max:1000'],
+        ] + $this->parcoursRules(), [
+            'photo.max' => 'La photo ne doit pas dépasser 8 Mo.',
+            'photo.dimensions' => 'La photo est trop grande : 8000 pixels de côté au plus.',
+        ]);
     }
 
     /**

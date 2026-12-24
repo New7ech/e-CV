@@ -154,7 +154,7 @@ class PiloteLigdiCash implements PiloteDePaiement
             return null;
         }
 
-        return $paiement->estEnAttente()
+        return $paiement->peutAboutir()
             ? $this->verifier($paiement)
             : new Resultat($paiement->statut, $paiement->reference);
     }

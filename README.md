@@ -61,6 +61,57 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
 # e-CV
 
+## Essayer en local avec Docker
+
+Docker Desktop doit être ouvert. Dans le dossier du projet :
+
+```bash
+docker compose up -d                          # démarrer
+docker compose exec app php artisan ecv:admin # créer le compte administrateur (la première fois)
+docker compose stop                           # arrêter, en gardant les données
+```
+
+- e-CV : http://localhost:8001
+- E-mails envoyés par e-CV : http://localhost:8025
+- phpMyAdmin (facultatif) : `docker compose --profile outils up -d`, puis http://localhost:8082
+
+La base de Docker est séparée de celle de XAMPP. Une modification du code ou du `.env` se voit en rechargeant la page. `docker compose down -v` efface la base de Docker. L'export PDF des mémoires n'est pas inclus dans cette image (LibreOffice absent).
+
+## Essayer avec XAMPP
+
+e-CV a besoin des extensions **GD** (photos, modèles de CV) et **Zip** (fichiers Word), coupées par défaut dans XAMPP. Dans `C:\xampp\php\php.ini`, enlever le `;` devant `extension=gd` et `extension=zip`, puis redémarrer Apache et `php artisan serve`. Vérifier avec `php -m`. Sans elles, les tests échouent aussi.
+
+## Installer sur l'ordinateur du secrétariat (version de test)
+
+Une version portable pour Windows 10 ou 11 (64 bits), sans Docker ni XAMPP. Pour la construire, avec le PHP de XAMPP :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File outils\portable\construire.ps1
+```
+
+Le résultat est `dist\e-CV-portable.zip`, sans `.env`, base ni photos de ce PC. Sur l'autre ordinateur : l'extraire dans `C:\e-CV`, puis double-cliquer sur « Demarrer e-CV ». Le mode d'emploi est dans `LISEZ-MOI.txt`. Avant de reconstruire, supprimer `dist\e-CV`.
+
+## Modèles de CV et de lettre réglables
+
+Un nouveau modèle de CV se crée sans code : Administration → Modèles → Ajouter un modèle, type « CV », mise en page « Réglable ». On y choisit la colonne (à gauche ou à droite), le bandeau, les coins arrondis, les couleurs, la photo, le style des titres, l'affichage des niveaux et la police des titres. La vignette suit les réglages en direct, et « Voir l'exemple en PDF » montre un CV d'exemple. Sans image d'aperçu envoyée, la vignette dessinée sert d'image dans la galerie.
+
+Le PDF (`resources/views/cv/templates/reglable.blade.php`) et le Word (`CvWord::reglable`) partagent la même disposition, calculée par `App\Support\CvTheme`. La « Lettre assortie au CV » (mise en page réglable du type lettre) prend d'elle-même les couleurs du CV joint ; une lettre réglable peut aussi avoir ses propres couleurs.
+
+## Rubriques du CV
+
+Dans le formulaire du CV, « Rubriques à afficher » liste toutes les rubriques ; chacune, expérience et formation comprises, paraît seulement si elle est cochée (et remplie). Décocher cache la rubrique sans effacer son contenu.
+
+- Rubriques habituelles (profil, expérience, formation, compétences, langues, centres d'intérêt) : la coche vaut pour tous les modèles.
+- Autres rubriques (parcours scolaire, stages, certifications, projets, bénévolat, distinctions, publications, références, informations personnelles, logiciels, qualités) : affichées par les modèles réglables, en PDF et en Word. Liste et libellés dans `app/Support/CvRubriques.php`.
+
+## Types de lettre et rubriques
+
+Le formulaire de lettre commence par le **type de lettre** : candidature à une offre, candidature spontanée, demande de stage, après l'admission à un concours, demande de partenariat institutionnel, demande de bourse, ou autre (objet libre). Le type change les champs à remplir, l'objet proposé et le brouillon ; toutes les mises en page servent à tous les types. Les types sont décrits dans `app/Support/LettreTypes.php`.
+
+Chaque rubrique de la lettre se coche : coordonnées, qualité sous le nom, lieu et date, destinataire, « Par voie hiérarchique », références, objet, pièces jointes, signature, copie. Une rubrique décochée ne paraît ni dans le PDF ni dans le Word. Les lettres déjà enregistrées gardent leurs rubriques habituelles.
+
+La mise en page **Lettre administrative** reprend la présentation des courriers officiels : coordonnées libellées à gauche, date à droite, « À Monsieur… » centré, objet souligné, paragraphes avec alinéa.
+
 ## Export PDF des mémoires
 
 Le PDF d'un mémoire est son fichier Word converti par **LibreOffice** sur le serveur : les deux fichiers ont donc les mêmes pages. Avant la conversion, LibreOffice remplit le sommaire, la table des matières, les listes des tableaux et des figures et les numéros des légendes.

@@ -19,8 +19,8 @@ class ModeleTest extends TestCase
 
     public function test_les_modeles_de_depart_sont_en_base(): void
     {
-        $this->assertSame(['classic', 'modern', 'minimalist', 'creative', 'rouge', 'marine'], Modele::ofType('cv')->ordered()->pluck('vue')->all());
-        $this->assertSame(['classique'], Modele::ofType('lettre')->pluck('vue')->all());
+        $this->assertSame(['classic', 'modern', 'minimalist', 'creative', 'rouge', 'marine', 'reglable', 'reglable', 'reglable'], Modele::ofType('cv')->ordered()->pluck('vue')->all());
+        $this->assertSame(['classique', 'administrative', 'moderne', 'marine', 'rouge', 'reglable'], Modele::ofType('lettre')->ordered()->pluck('vue')->all());
     }
 
     public function test_l_accueil_et_la_galerie_montrent_les_quatre_modeles_de_cv(): void

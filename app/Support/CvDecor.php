@@ -34,6 +34,19 @@ class CvDecor
                 imagefilledrectangle($img, self::px($p['x']), self::px($p['y']), self::px($p['x'] + $p['l']) - 1, self::px($p['y'] + $p['h']) - 1, self::couleur($img, $p['couleur']));
             } elseif ($type === 'cercle') {
                 self::cercle($img, $p['x'], $p['y'], $p['d'], $p['couleur']);
+            } elseif ($type === 'arrondi') {
+                // Rectangle dont les deux coins d'un côté ('droite' ou 'gauche') sont arrondis de r mm.
+                $r = $p['r'];
+                $droite = $p['cote'] === 'droite';
+                $c = self::couleur($img, $p['couleur']);
+                $x1 = $droite ? $p['x'] : $p['x'] + $r;
+                $x2 = $droite ? $p['x'] + $p['l'] - $r : $p['x'] + $p['l'];
+                imagefilledrectangle($img, self::px($x1), self::px($p['y']), self::px($x2) - 1, self::px($p['y'] + $p['h']) - 1, $c);
+                $xb = $droite ? $p['x'] + $p['l'] - $r : $p['x'];
+                imagefilledrectangle($img, self::px($xb), self::px($p['y'] + $r), self::px($xb + $r) - 1, self::px($p['y'] + $p['h'] - $r) - 1, $c);
+                $xc = $droite ? $p['x'] + $p['l'] - 2 * $r : $p['x'];
+                self::cercle($img, $xc, $p['y'], 2 * $r, $p['couleur']);
+                self::cercle($img, $xc, $p['y'] + $p['h'] - 2 * $r, 2 * $r, $p['couleur']);
             }
         }
 
@@ -52,7 +65,7 @@ class CvDecor
      *
      * @param  string  $arrondi  'droite' (bout droit arrondi) ou 'deux' (les deux bouts)
      */
-    public static function pastille(string $texte, float $largeur, float $hauteur, string $fond, string $arrondi, float $taillePolice, string $aligne = 'gauche', float $retrait = 0, ?string $autour = null): string
+    public static function pastille(string $texte, float $largeur, float $hauteur, string $fond, string $arrondi, float $taillePolice, string $aligne = 'gauche', float $retrait = 0, ?string $autour = null, string $couleurTexte = 'FFFFFF', ?string $police = null): string
     {
         [$img, $s] = self::toile($largeur, $hauteur, $autour);
         $r = $hauteur * self::PX * $s / 2;
@@ -67,9 +80,54 @@ class CvDecor
             imagefilledellipse($img, (int) $r, (int) $r, (int) (2 * $r), (int) (2 * $r), $c);
         }
 
-        self::texte($img, $texte, $taillePolice * $s, 'FFFFFF', $lp, $hp, $aligne, $retrait * self::PX * $s);
+        self::texte($img, $texte, $taillePolice * $s, $couleurTexte, $lp, $hp, $aligne, $retrait * self::PX * $s, $police);
 
         return self::reduire($img, $largeur, $hauteur);
+    }
+
+    /**
+     * Rectangle plein (filet sous un titre, jauge de niveau). $part : la part remplie,
+     * de la couleur $plein ; le reste est de la couleur $vide.
+     */
+    public static function jauge(float $largeur, float $hauteur, float $part, string $plein, string $vide): string
+    {
+        $img = imagecreatetruecolor(max(1, self::px($largeur)), max(1, self::px($hauteur)));
+        imagefill($img, 0, 0, self::couleur($img, $vide));
+        if ($part > 0) {
+            imagefilledrectangle($img, 0, 0, max(0, self::px($largeur * min(1, $part)) - 1), self::px($hauteur), self::couleur($img, $plein));
+        }
+
+        return self::enregistrer($img);
+    }
+
+    /**
+     * La même icône, de la couleur voulue, sur fond transparent (PDF) ou sur la couleur $fond (Word).
+     */
+    public static function teinter(string $fichier, string $couleur, ?string $fond = null, int $cote = 128): string
+    {
+        $source = imagecreatefrompng($fichier);
+        $img = imagecreatetruecolor($cote, $cote);
+        imagealphablending($img, false);
+        imagesavealpha($img, true);
+        imagefill($img, 0, 0, $fond ? self::couleur($img, $fond) : imagecolorallocatealpha($img, 0, 0, 0, 127));
+        $petite = imagecreatetruecolor($cote, $cote);
+        imagealphablending($petite, false);
+        imagesavealpha($petite, true);
+        imagecopyresampled($petite, $source, 0, 0, 0, 0, $cote, $cote, imagesx($source), imagesy($source));
+        [$r, $v, $b] = [hexdec(substr($couleur, 0, 2)), hexdec(substr($couleur, 2, 2)), hexdec(substr($couleur, 4, 2))];
+        imagealphablending($img, true);
+        for ($y = 0; $y < $cote; $y++) {
+            for ($x = 0; $x < $cote; $x++) {
+                $alpha = (imagecolorat($petite, $x, $y) >> 24) & 0x7F;
+                if ($alpha < 127) {
+                    imagesetpixel($img, $x, $y, imagecolorallocatealpha($img, $r, $v, $b, $alpha));
+                }
+            }
+        }
+        imagedestroy($source);
+        imagedestroy($petite);
+
+        return self::enregistrer($img);
     }
 
     /**
@@ -131,9 +189,9 @@ class CvDecor
         return [$img, $s];
     }
 
-    private static function texte($img, string $texte, float $taillePt, string $couleur, int $lp, int $hp, string $aligne, float $retraitPx): void
+    private static function texte($img, string $texte, float $taillePt, string $couleur, int $lp, int $hp, string $aligne, float $retraitPx, ?string $police = null): void
     {
-        $police = resource_path('fonts/Carlito-Bold.ttf');
+        $police ??= resource_path('fonts/Carlito-Bold.ttf');
         // GD compte la taille en points à 96 pixels par pouce ; nos images font PX pixels par mm.
         $taille = $taillePt * (25.4 / 72) * self::PX * 72 / 96;
         $boite = imagettfbbox($taille, 0, $police, $texte);

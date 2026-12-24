@@ -16,7 +16,7 @@
     <form method="POST" enctype="multipart/form-data"
           action="{{ $modele->exists ? route('admin.modeles.update', $modele) : route('admin.modeles.store') }}"
           class="max-w-2xl bg-white rounded-lg shadow-lg p-6 space-y-4"
-          x-data="{ type: @js(old('type_document', $modele->type_document)), vues: @js($vues) }">
+          x-data="modeleForm({ type: @js(old('type_document', $modele->type_document)), vue: @js(old('vue', $modele->vue)), vues: @js($vues), theme: @js($theme), exemples: @js($exemples) })">
         @csrf
         @if ($modele->exists)
             @method('PUT')
@@ -38,13 +38,15 @@
 
         <div>
             <label for="vue" class="block font-bold mb-1">Mise en page</label>
-            <select id="vue" name="vue" class="w-full px-3 py-2 border rounded-lg">
-                <template x-for="vue in (vues[type] || [])" :key="vue">
-                    <option :value="vue" x-text="vue" :selected="vue === @js(old('vue', $modele->vue))"></option>
+            <select id="vue" name="vue" x-model="vue" class="w-full px-3 py-2 border rounded-lg">
+                <template x-for="v in (vues[type] || [])" :key="v">
+                    <option :value="v" x-text="v === 'reglable' ? 'Réglable (couleurs et structure au choix)' : v" :selected="v === vue"></option>
                 </template>
             </select>
-            <p class="mt-1 text-sm text-gray-600">Plusieurs modèles peuvent partager la même mise en page avec un autre nom ou un autre aperçu. Une mise en page vraiment nouvelle demande un fichier de plus dans le code ; elle apparaît alors ici d'elle-même.</p>
+            <p class="mt-1 text-sm text-gray-600">Choisissez « Réglable » pour créer un nouveau modèle sans code : vous réglez la structure, les couleurs et le style ci-dessous. Les autres mises en page sont fixes ; plusieurs modèles peuvent les partager avec un autre nom.</p>
         </div>
+
+        @include('admin.modeles.reglable')
 
         @php($reglages = old('reglages', $modele->exists && $modele->type_document === \App\Models\Modele::TYPE_MEMOIRE ? $modele->reglagesMemoire() : \App\Models\Modele::REGLAGES_MEMOIRE_DEFAUT))
         <fieldset x-show="type === 'memoire'" class="border rounded-lg p-4 space-y-4">
@@ -102,6 +104,7 @@
             @endif
             <input id="apercu" name="apercu" type="file" accept="image/png,image/jpeg,image/webp" class="w-full">
             <p class="mt-1 text-sm text-gray-600">PNG, JPG ou WebP, 2 Mo au plus. Une image en hauteur (format page) rend le mieux.</p>
+            <p x-show="vue === 'reglable' && type !== 'memoire'" class="mt-1 text-sm text-gray-600">Facultatif pour un modèle réglable : sans image, la vignette dessinée ci-dessus sert d'aperçu dans la galerie.</p>
         </div>
 
         <div class="grid grid-cols-2 gap-4">

@@ -19,4 +19,12 @@ class Skill extends Model
     {
         return $this->belongsTo(Cv::class);
     }
+
+    /**
+     * « Excel : avancé », ou seulement « Excel » si le niveau n'est pas indiqué.
+     */
+    public function libelle(): string
+    {
+        return implode(' : ', array_filter([trim((string) $this->nom), trim((string) $this->niveau)], fn ($v) => $v !== ''));
+    }
 }

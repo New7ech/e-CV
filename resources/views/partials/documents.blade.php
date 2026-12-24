@@ -34,7 +34,7 @@
         @forelse ($lettres as $lettre)
             <div class="flex flex-wrap items-center justify-between gap-4 p-4 border rounded-lg">
                 <div>
-                    <h3 class="font-bold">{{ $lettre->poste }} · {{ $lettre->entreprise }}</h3>
+                    <h3 class="font-bold">{{ $lettre->resume() }}</h3>
                     <p class="text-sm text-gray-500">
                         Créée le {{ $lettre->created_at->format('d/m/Y') }}
                         @if ($lettre->cv) · accompagne le CV {{ $lettre->cv->prenom }} {{ $lettre->cv->nom }} @endif
@@ -47,6 +47,9 @@
                         <a href="{{ route('letter.edit', $lettre) }}" class="text-gray-700 hover:underline">Modifier</a>
                     @endcan
                     <a href="{{ route('letter.pdf', $lettre) }}" target="_blank" class="text-blue-600 hover:underline">{{ \App\Paiement\Acces::complet(auth()->user(), $lettre) ? 'PDF' : 'Aperçu PDF' }}</a>
+                    @if (\App\Paiement\Acces::complet(auth()->user(), $lettre))
+                        <a href="{{ route('letter.word', $lettre) }}" class="text-blue-600 hover:underline">Word</a>
+                    @endif
                 </div>
             </div>
         @empty

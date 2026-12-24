@@ -90,6 +90,12 @@ class Paiement extends Model
         return $this->statut === self::STATUT_EN_ATTENTE;
     }
 
+    /** En attente, ou non abouti : le service peut encore confirmer que l'argent est arrivé. */
+    public function peutAboutir(): bool
+    {
+        return in_array($this->statut, [self::STATUT_EN_ATTENTE, self::STATUT_ECHOUE], true);
+    }
+
     public function montantFormate(): string
     {
         return Tarif::formater($this->montant);

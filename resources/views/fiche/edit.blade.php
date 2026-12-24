@@ -95,8 +95,11 @@
             <h2 class="text-2xl font-bold border-b pb-2 mb-4">Profil</h2>
             <label for="titre" class="block text-gray-700 font-bold mb-1">Titre ou métier</label>
             <input id="titre" name="titre" type="text" value="{{ old('titre', $client->titre) }}" class="w-full px-3 py-2 border rounded-lg mb-4" placeholder="Comptable, technicien réseau…">
+            <div data-aide-bloc>
             <label for="objectif" class="block text-gray-700 font-bold mb-1">Résumé / objectif</label>
             <textarea id="objectif" name="objectif" rows="4" class="w-full px-3 py-2 border rounded-lg">{{ old('objectif', $client->objectif) }}</textarea>
+            @include('partials.aide-bouton', ['aide' => 'profil', 'libelle' => 'Proposer un profil'])
+            </div>
         </section>
 
         @include('partials.parcours-fields')
@@ -106,4 +109,5 @@
             <a href="{{ auth()->user()->isStaff() ? route('clients.show', $client) : route('dashboard') }}" class="py-3 px-6 text-gray-700 hover:underline">Annuler</a>
         </div>
     </form>
+    @include('partials.aide-redaction', ['civilite' => null])
 @endsection

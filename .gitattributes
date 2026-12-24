@@ -9,3 +9,7 @@
 /.github export-ignore
 CHANGELOG.md export-ignore
 .styleci.yml export-ignore
+
+# Fichiers lus par Windows : fins de ligne Windows.
+*.bat text eol=crlf
+outils/portable/* text eol=crlf

@@ -1,0 +1,26 @@
+﻿e-CV - version de test pour un ordinateur (Windows 10 ou 11, 64 bits)
+
+INSTALLER
+1. Copiez le fichier zip sur l'ordinateur (clé USB).
+2. Clic droit sur le zip > Extraire tout > choisissez C:\e-CV
+3. Dans C:\e-CV, double-cliquez sur « Demarrer e-CV ».
+   Si Windows affiche « Windows a protégé votre ordinateur » :
+   Informations complémentaires > Exécuter quand même.
+4. La première fois, créez le compte administrateur dans la fenêtre noire.
+   e-CV s'ouvre ensuite dans le navigateur : http://127.0.0.1:8010
+
+TOUS LES JOURS
+- Démarrer : double-clic sur « Demarrer e-CV ».
+- Arrêter : fermez la fenêtre réduite « e-CV - ne pas fermer ».
+- Internet est nécessaire pour l'affichage normal des pages.
+
+DONNÉES
+- Tout est dans le dossier « donnees » (comptes, CV, lettres, photos).
+  Pour sauvegarder : arrêtez e-CV et copiez ce dossier.
+- Pour une mise à jour : arrêtez e-CV, supprimez les dossiers « app » et « php »,
+  puis extrayez le nouveau zip au même endroit. NE SUPPRIMEZ PAS « donnees ».
+
+LIMITES DE CETTE VERSION
+- Les données restent sur cet ordinateur.
+- Les e-mails ne partent pas.
+- L'export PDF des mémoires ne marche pas (LibreOffice absent).

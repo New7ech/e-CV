@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\CompteController;
 use App\Http\Controllers\CvController;
+use App\Http\Controllers\CvRedactionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemandeController;
 use App\Http\Controllers\FicheController;
@@ -45,7 +46,7 @@ Route::middleware('guest')->group(function () {
     Route::get('/connexion', [LoginController::class, 'create'])->name('login');
     Route::post('/connexion', [LoginController::class, 'store']);
     Route::get('/mot-de-passe-oublie', [ForgotPasswordController::class, 'create'])->name('password.request');
-    Route::post('/mot-de-passe-oublie', [ForgotPasswordController::class, 'store'])->name('password.email');
+    Route::post('/mot-de-passe-oublie', [ForgotPasswordController::class, 'store'])->middleware('throttle:10,1')->name('password.email');
     Route::get('/nouveau-mot-de-passe/{token}', [ResetPasswordController::class, 'create'])->name('password.reset');
     Route::post('/nouveau-mot-de-passe', [ResetPasswordController::class, 'store'])->name('password.store');
 });
@@ -55,6 +56,7 @@ Route::middleware('auth')->group(function () {
 
     // Mon compte : informations et suppression du compte (client)
     Route::get('/compte', [CompteController::class, 'show'])->name('compte.show');
+    Route::put('/compte/mot-de-passe', [CompteController::class, 'motDePasse'])->middleware('throttle:10,1')->name('compte.motdepasse');
     Route::delete('/compte', [CompteController::class, 'destroy'])->name('compte.destroy');
 
     // Tableau de bord : « Mes documents » pour le client, liste des clients pour le secrétariat
@@ -85,6 +87,8 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/cv/create/{template?}', [CvController::class, 'create'])->name('cv.create');
     Route::post('/cv', [CvController::class, 'store'])->name('cv.store');
+    Route::post('/cv/rediger/profil', [CvRedactionController::class, 'profil'])->middleware('throttle:20,1')->name('cv.rediger.profil');
+    Route::post('/cv/rediger/taches', [CvRedactionController::class, 'taches'])->middleware('throttle:20,1')->name('cv.rediger.taches');
     Route::get('/cv/{cv}/modifier', [CvController::class, 'edit'])->name('cv.edit');
     Route::put('/cv/{cv}', [CvController::class, 'update'])->name('cv.update');
     Route::get('/cv/{cv}/pdf', [PdfController::class, 'generate'])->name('cv.pdf');
@@ -96,6 +100,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/letter/{lettre}/modifier', [LetterController::class, 'edit'])->name('letter.edit');
     Route::put('/letter/{lettre}', [LetterController::class, 'update'])->name('letter.update');
     Route::get('/letter/{lettre}/pdf', [LetterController::class, 'pdf'])->name('letter.pdf');
+    Route::get('/letter/{lettre}/word', [LetterController::class, 'word'])->name('letter.word');
 
     // Mémoire : page de garde et squelette Word, au format du modèle choisi
     Route::get('/memoire/nouveau', [MemoireController::class, 'create'])->name('memoire.create');
@@ -152,6 +157,8 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/modeles', [AdminModeleController::class, 'index'])->name('modeles.index');
         Route::get('/modeles/nouveau', [AdminModeleController::class, 'create'])->name('modeles.create');
+        Route::get('/modeles/vignette', [AdminModeleController::class, 'vignette'])->name('modeles.vignette');
+        Route::match(['post', 'put'], '/modeles/exemple', [AdminModeleController::class, 'exemple'])->name('modeles.exemple');
         Route::post('/modeles', [AdminModeleController::class, 'store'])->name('modeles.store');
         Route::get('/modeles/{modele}/modifier', [AdminModeleController::class, 'edit'])->name('modeles.edit');
         Route::put('/modeles/{modele}', [AdminModeleController::class, 'update'])->name('modeles.update');
