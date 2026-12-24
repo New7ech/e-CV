@@ -10,7 +10,7 @@
     <style>[x-cloak] { display: none !important; }</style>
     @stack('head')
 </head>
-<body class="bg-gray-100">
+<body class="@yield('body_class', 'bg-gray-100')">
     @include('layouts.nav')
 
     <div class="container mx-auto px-4 py-8">
@@ -24,7 +24,7 @@
         @yield('content')
     </div>
 
-    <footer class="container mx-auto px-4 pb-8 text-sm text-gray-500">
+    <footer class="container mx-auto px-4 pb-8 text-sm @hasSection('verre') text-slate-500 @else text-gray-500 @endif">
         e-CV · Techné, Ouagadougou ·
         <a href="{{ route('donnees') }}" class="hover:underline">Données personnelles</a>
     </footer>

@@ -159,6 +159,7 @@
                 <a href="{{ route('memoire.redaction', $memoire) }}" class="block text-center bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg">Rédiger les chapitres</a>
                 <a href="{{ route('memoire.word', $memoire) }}" class="block text-center bg-gray-800 hover:bg-gray-900 text-white font-bold py-3 px-6 rounded-lg">Télécharger le Word</a>
                 <a href="{{ route('memoire.pdf', $memoire) }}" class="block text-center bg-red-700 hover:bg-red-800 text-white font-bold py-3 px-6 rounded-lg">Télécharger le PDF</a>
+                <a href="{{ route('memoire.soutenance', $memoire) }}" class="block text-center bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 px-6 rounded-lg" title="Diapositives tirées du mémoire, avec le texte à dire dans les notes">PowerPoint de soutenance</a>
                 <a href="{{ route('memoire.bibliographie', $memoire) }}" class="block text-center bg-white border hover:bg-gray-50 text-gray-800 font-bold py-3 px-6 rounded-lg">Bibliographie</a>
             @endif
 

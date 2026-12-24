@@ -25,6 +25,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $texteDeMemoire = fn ($request) => $request->isMethod('PUT') && $request->is('memoire/*/parties/*');
         $middleware->trimStrings(except: [$texteDeMemoire]);
         $middleware->convertEmptyStringsToNull(except: [$texteDeMemoire]);
+
+        // Signal lu par la page de soutenance pour savoir que le fichier est prêt (aucune donnée sensible).
+        $middleware->encryptCookies(except: ['soutenance_prete']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
