@@ -24,6 +24,7 @@
             <a href="{{ route('memoire.redaction', $memoire) }}" class="bg-white border hover:bg-gray-50 text-gray-800 font-semibold py-2 px-4 rounded-lg">Retour à la rédaction</a>
             <a href="{{ route('memoire.word', $memoire) }}" class="bg-gray-800 hover:bg-gray-900 text-white font-semibold py-2 px-4 rounded-lg">Word</a>
             <a href="{{ route('memoire.pdf', $memoire) }}" class="bg-red-700 hover:bg-red-800 text-white font-semibold py-2 px-4 rounded-lg">PDF</a>
+            <a href="{{ route('memoire.soutenance', $memoire) }}" class="bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 px-4 rounded-lg">Soutenance</a>
         </div>
     </header>
 

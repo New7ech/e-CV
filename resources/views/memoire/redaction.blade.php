@@ -73,6 +73,7 @@
                 @endcan
                 <a href="{{ route('memoire.word', $memoire) }}" @click.prevent="aller($el.href)" class="bg-gray-800 hover:bg-gray-900 text-white font-semibold py-2 px-4 rounded-lg">Télécharger le Word</a>
                 <a href="{{ route('memoire.pdf', $memoire) }}" @click.prevent="aller($el.href)" class="bg-red-700 hover:bg-red-800 text-white font-semibold py-2 px-4 rounded-lg" title="La conversion prend quelques secondes">PDF</a>
+                <a href="{{ route('memoire.soutenance', $memoire) }}" @click.prevent="aller($el.href)" class="bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 px-4 rounded-lg" title="Diapositives tirées du mémoire, avec le texte à dire dans les notes (environ 30 secondes avec l'IA)">PowerPoint de soutenance</a>
             </div>
         </header>
 
