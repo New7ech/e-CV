@@ -15,11 +15,11 @@
         <a href="{{ route('modeles.index') }}" class="{{ $lien }}">Nouvelle demande</a>
     @endif
 
-    <a href="{{ route('compte.show') }}" class="{{ $lien }}">Mon compte <span class="font-normal text-gray-500">({{ auth()->user()->name }} · {{ auth()->user()->roleLabel() }})</span></a>
+    <a href="{{ route('compte.show') }}" class="{{ $lien }}">Mon compte <span class="font-normal @hasSection('sombre') text-zinc-500 @else text-gray-500 @endif">({{ auth()->user()->name }} · {{ auth()->user()->roleLabel() }})</span></a>
 
     <form method="POST" action="{{ route('logout') }}">
         @csrf
-        <button type="submit" class="block py-2 md:py-0 text-red-600 hover:text-red-800 font-semibold">Se déconnecter</button>
+        <button type="submit" class="block py-2 md:py-0 @hasSection('sombre') text-rose-400 hover:text-rose-300 @else text-red-600 hover:text-red-800 @endif font-semibold">Se déconnecter</button>
     </form>
 @else
     <a href="{{ route('modeles.index') }}" class="{{ $lien }}">Modèles</a>
