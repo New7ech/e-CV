@@ -17,23 +17,33 @@
                 radial-gradient(at 85% 85%, #bae6fd 0, transparent 45%),
                 radial-gradient(at 4% 92%, #ddd6fe 0, transparent 42%),
                 radial-gradient(at 50% 50%, #e0f2fe 0, transparent 60%),
-                #eef2ff;
+                #f5f3ff;
             background-attachment: fixed;
         }
         .tdb .mono { font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
-        /* Bulles de couleur qui flottent derrière le verre */
-        .tdb::before, .tdb::after { content: ""; position: fixed; z-index: -1; pointer-events: none; border-radius: 9999px; filter: blur(60px); opacity: .55; }
-        .tdb::before { width: 420px; height: 420px; left: -80px; top: 180px; background: linear-gradient(135deg, #818cf8, #c084fc); animation: flotte 18s ease-in-out infinite alternate; }
-        .tdb::after { width: 380px; height: 380px; right: -60px; top: 520px; background: linear-gradient(135deg, #38bdf8, #f472b6); animation: flotte 22s ease-in-out infinite alternate-reverse; }
-        @keyframes flotte { from { transform: translate(0, 0) scale(1); } to { transform: translate(60px, -40px) scale(1.12); } }
+        /* Formes de couleur vives, fixes, qui passent derrière le verre */
+        .bulles { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+        .bulles span { position: absolute; border-radius: 9999px; filter: blur(42px); opacity: .75; }
+        .bulles .b1 { width: 460px; height: 460px; left: -120px; top: 120px; background: radial-gradient(circle at 30% 30%, #818cf8, #6366f1 60%, transparent 70%); animation: flotte 16s ease-in-out infinite alternate; }
+        .bulles .b2 { width: 420px; height: 420px; left: 34%; top: 260px; background: radial-gradient(circle at 30% 30%, #f9a8d4, #ec4899 60%, transparent 70%); animation: flotte 20s ease-in-out infinite alternate-reverse; }
+        .bulles .b3 { width: 380px; height: 380px; right: -80px; top: 80px; background: radial-gradient(circle at 30% 30%, #67e8f9, #06b6d4 60%, transparent 70%); animation: flotte 18s ease-in-out infinite alternate; }
+        .bulles .b4 { width: 400px; height: 400px; right: 12%; bottom: -120px; background: radial-gradient(circle at 30% 30%, #d8b4fe, #a855f7 60%, transparent 70%); animation: flotte 22s ease-in-out infinite alternate-reverse; }
+        .bulles .b5 { width: 300px; height: 300px; left: 10%; bottom: -60px; background: radial-gradient(circle at 30% 30%, #fde68a, #f59e0b 60%, transparent 70%); animation: flotte 19s ease-in-out infinite alternate; }
+        @keyframes flotte { from { transform: translate(0, 0) scale(1); } to { transform: translate(50px, -40px) scale(1.1); } }
         .verre {
-            background: linear-gradient(135deg, rgba(255,255,255,.62), rgba(255,255,255,.32));
-            border: 1px solid rgba(255,255,255,.75);
-            backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%);
-            box-shadow: 0 10px 40px -12px rgba(31,38,135,.18), inset 0 1px 0 rgba(255,255,255,.9);
+            position: relative; isolation: isolate;
+            background: linear-gradient(135deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.14) 100%);
+            border: 1.5px solid rgba(255,255,255,.7);
+            backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
+            box-shadow: 0 12px 40px -10px rgba(49,46,129,.28), inset 0 1px 1px rgba(255,255,255,.95), inset 0 -1px 1px rgba(255,255,255,.25);
+        }
+        /* Reflet de lumière en haut à gauche, comme sur une plaque de verre */
+        .verre::before {
+            content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+            background: linear-gradient(120deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.08) 28%, transparent 45%);
         }
         .verre-survol { transition: transform .25s, box-shadow .25s; }
-        .verre-survol:hover { transform: translateY(-3px); box-shadow: 0 18px 50px -12px rgba(79,70,229,.28), inset 0 1px 0 rgba(255,255,255,.95); }
+        .verre-survol:hover { transform: translateY(-3px); box-shadow: 0 20px 50px -10px rgba(79,70,229,.35), inset 0 1px 1px rgba(255,255,255,.95); }
         .degrade { background: linear-gradient(90deg, #4f46e5 0%, #9333ea 50%, #db2777 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
         @keyframes pouls { 0%,100% { box-shadow: 0 0 0 0 rgba(16,185,129,.5); } 50% { box-shadow: 0 0 0 6px rgba(16,185,129,0); } }
         .pouls { animation: pouls 2s ease-in-out infinite; }
@@ -41,7 +51,7 @@
         .trace { stroke-dasharray: var(--long); animation: trace 1.4s cubic-bezier(.2,.7,.2,1) both; }
         @keyframes monte { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         .monte { animation: monte .6s cubic-bezier(.2,.7,.2,1) both; }
-        @media (prefers-reduced-motion: reduce) { .pouls, .trace, .monte, .tdb::before, .tdb::after { animation: none !important; } }
+        @media (prefers-reduced-motion: reduce) { .pouls, .trace, .monte, .bulles span { animation: none !important; } }
     </style>
 @endpush
 
@@ -96,6 +106,7 @@
 @endphp
 
 @section('content')
+    <div class="bulles" aria-hidden="true"><span class="b1"></span><span class="b2"></span><span class="b3"></span><span class="b4"></span><span class="b5"></span></div>
     {{-- En-tête --}}
     <header class="monte mb-10 flex flex-wrap items-end justify-between gap-6 pt-2">
         <div>
@@ -107,7 +118,7 @@
                 <span class="text-slate-700">{{ $heure < 18 ? 'Bonjour' : 'Bonsoir' }},</span>
                 <span class="degrade">{{ auth()->user()->name }}</span>
             </h1>
-            <p class="mono mt-3 text-sm text-slate-500">{{ now()->locale('fr')->translatedFormat('l j F Y') }} · {{ now()->format('H:i') }}</p>
+            <p class="mono mt-3 text-sm font-medium text-slate-600">{{ now()->locale('fr')->translatedFormat('l j F Y') }} · {{ now()->format('H:i') }}</p>
         </div>
         <div class="flex flex-wrap gap-2.5">
             <a href="{{ route('clients.create') }}" class="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_10px_30px_-8px_rgba(124,58,237,.6)] transition hover:brightness-110">
@@ -131,12 +142,11 @@
                 ['libelle' => 'Clients', 'valeur' => $clients, 'suffixe' => '', 'spark' => $sparkClients, 'couleur' => '#A855F7',
                     'note' => '+'.$nouveauxClients.' ce mois', 'ton' => 'neutre'],
             ];
-            $tons = ['bon' => 'text-emerald-700 bg-emerald-500/10', 'mauvais' => 'text-rose-700 bg-rose-500/10', 'alerte' => 'text-amber-700 bg-amber-500/15', 'neutre' => 'text-slate-600 bg-white/60'];
+            $tons = ['bon' => 'text-emerald-700 bg-emerald-500/10', 'mauvais' => 'text-rose-700 bg-rose-500/10', 'alerte' => 'text-amber-700 bg-amber-500/15', 'neutre' => 'text-slate-700 bg-white/70'];
         @endphp
         @foreach ($cartes as $i => $c)
             <div class="verre verre-survol monte relative overflow-hidden rounded-2xl p-5" style="animation-delay: {{ 80 + $i * 70 }}ms">
-                <div class="absolute -right-10 -top-10 h-32 w-32 rounded-full opacity-30 blur-2xl" style="background: {{ $c['couleur'] }}"></div>
-                <p class="mono text-[11px] uppercase tracking-[0.16em] text-slate-500">{{ $c['libelle'] }}</p>
+                <p class="mono text-[11px] uppercase tracking-[0.16em] text-slate-600">{{ $c['libelle'] }}</p>
                 <div class="mt-4 flex items-end justify-between gap-3">
                     <p class="{{ $c['valeur'] >= 10000 ? 'text-[2rem]' : 'text-[2.6rem]' }} whitespace-nowrap font-semibold leading-none tracking-[-0.04em] text-slate-900">
                         <span data-compteur="{{ $c['valeur'] }}">{{ number_format($c['valeur'], 0, ',', ' ') }}</span>
@@ -170,12 +180,12 @@
         <div class="verre monte min-w-0 rounded-2xl p-6 lg:col-span-2" style="animation-delay: 360ms">
             <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <p class="mono text-[11px] uppercase tracking-[0.16em] text-slate-500">Production · 14 jours</p>
+                    <p class="mono text-[11px] uppercase tracking-[0.16em] text-slate-600">Production · 14 jours</p>
                     <p class="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{{ array_sum($totaux) }} <span class="text-base font-normal text-slate-500">documents</span></p>
                 </div>
                 <div class="mono flex flex-wrap gap-4 text-xs text-slate-600">
                     @foreach ($libelles as $cle => $libelle)
-                        <span class="flex items-center gap-2"><span class="h-2 w-2 rounded-full" style="background: {{ $couleurs[$cle] }}; box-shadow: 0 0 10px {{ $couleurs[$cle] }}"></span>{{ $libelle }} <span class="text-slate-400">{{ array_sum(array_column($jours, $cle)) }}</span></span>
+                        <span class="flex items-center gap-2"><span class="h-2 w-2 rounded-full" style="background: {{ $couleurs[$cle] }}; box-shadow: 0 0 10px {{ $couleurs[$cle] }}"></span>{{ $libelle }} <span class="text-slate-600">{{ array_sum(array_column($jours, $cle)) }}</span></span>
                     @endforeach
                 </div>
             </div>
@@ -211,7 +221,7 @@
                     @endforeach
                 </div>
             </div>
-            <div class="mono mt-3 flex justify-between text-[10px] text-slate-400">
+            <div class="mono mt-3 flex justify-between text-[10px] text-slate-600">
                 @foreach ($jours as $i => $jour)
                     <span class="{{ $jour['date']->isToday() ? 'font-semibold text-slate-800' : '' }} {{ $i % 2 === 1 && ! $jour['date']->isToday() ? 'hidden sm:inline' : '' }}">{{ $jour['date']->isToday() ? 'Auj.' : $jour['date']->format('d/m') }}</span>
                 @endforeach
@@ -219,7 +229,7 @@
         </div>
 
         <div class="verre monte rounded-2xl p-6" style="animation-delay: 420ms">
-            <p class="mono text-[11px] uppercase tracking-[0.16em] text-slate-500">Répartition du mois</p>
+            <p class="mono text-[11px] uppercase tracking-[0.16em] text-slate-600">Répartition du mois</p>
             <div class="relative mx-auto mt-6 h-48 w-48">
                 <svg viewBox="0 0 42 42" class="h-full w-full -rotate-90" aria-hidden="true">
                     <circle cx="21" cy="21" r="15.915" fill="none" stroke="rgba(15,23,42,.07)" stroke-width="3.2"/>
@@ -255,7 +265,7 @@
     <section class="grid gap-4 lg:grid-cols-3">
         <div class="verre monte min-w-0 rounded-2xl p-6 lg:col-span-2" style="animation-delay: 480ms">
             <div class="mb-3 flex items-center justify-between">
-                <p class="mono text-[11px] uppercase tracking-[0.16em] text-slate-500">Demandes à traiter</p>
+                <p class="mono text-[11px] uppercase tracking-[0.16em] text-slate-600">Demandes à traiter</p>
                 <a href="{{ route('demandes.index') }}" class="mono text-xs text-indigo-600 transition hover:text-indigo-800">Tout voir →</a>
             </div>
             @forelse ($demandes as $demande)
@@ -279,7 +289,7 @@
 
         <div class="min-w-0 space-y-4">
             <div class="verre monte rounded-2xl p-6" style="animation-delay: 540ms">
-                <p class="mono mb-5 text-[11px] uppercase tracking-[0.16em] text-slate-500">Activité récente</p>
+                <p class="mono mb-5 text-[11px] uppercase tracking-[0.16em] text-slate-600">Activité récente</p>
                 <ol class="relative space-y-5 before:absolute before:bottom-1 before:left-[5px] before:top-1 before:w-px before:bg-gradient-to-b before:from-indigo-400/60 before:via-fuchsia-400/40 before:to-transparent">
                     @forelse ($activite as $entree)
                         <li class="relative pl-6">
