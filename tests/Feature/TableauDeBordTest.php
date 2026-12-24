@@ -28,9 +28,9 @@ class TableauDeBordTest extends TestCase
 
         $this->actingAs($agent)->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Bonjour, Awa', false)
+            ->assertSee('Awa')
             ->assertSee('15 000')
-            ->assertSee('Documents produits')
+            ->assertSee('Production · 14 jours')
             ->assertSee('À relire');
     }
 

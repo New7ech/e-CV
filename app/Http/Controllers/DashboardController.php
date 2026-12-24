@@ -73,6 +73,22 @@ class DashboardController extends Controller
             }
         }
 
+        // Courbes miniatures : encaissements et nouveaux clients par jour.
+        $encaissementsJours = array_fill_keys(array_keys($jours), 0);
+        foreach (Paiement::where('statut', Paiement::STATUT_REUSSI)->where('paye_le', '>=', $debut)->get(['paye_le', 'montant']) as $p) {
+            $j = Carbon::parse($p->paye_le)->toDateString();
+            if (isset($encaissementsJours[$j])) {
+                $encaissementsJours[$j] += (int) $p->montant;
+            }
+        }
+        $clientsJours = array_fill_keys(array_keys($jours), 0);
+        foreach (Client::where('created_at', '>=', $debut)->pluck('created_at') as $date) {
+            $j = Carbon::parse($date)->toDateString();
+            if (isset($clientsJours[$j])) {
+                $clientsJours[$j]++;
+            }
+        }
+
         $encaisse = (int) Paiement::where('statut', Paiement::STATUT_REUSSI)->where('paye_le', '>=', $debutMois)->sum('montant');
 
         return view('dashboard.staff', [
@@ -88,6 +104,8 @@ class DashboardController extends Controller
             'encaisse' => $encaisse,
             'paiementsMois' => Paiement::where('statut', Paiement::STATUT_REUSSI)->where('paye_le', '>=', $debutMois)->count(),
             'jours' => array_values($jours),
+            'encaissementsJours' => array_values($encaissementsJours),
+            'clientsJours' => array_values($clientsJours),
             'activite' => Historique::with('user', 'client')->latest('created_at')->take(8)->get(),
             'totalDocuments' => Cv::count() + Lettre::count() + Memoire::count(),
             'iaActive' => Claude::disponible(),
