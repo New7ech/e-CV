@@ -1,7 +1,7 @@
-@hasSection('sombre')
-    @php($lien = 'block py-2 md:py-0 text-zinc-400 hover:text-white font-medium transition-colors')
-    @php($nav = 'sticky top-0 z-30 border-b border-white/10 bg-[#0A0A0B]/70 backdrop-blur-xl text-white')
-    @php($marque = 'text-xl font-bold tracking-tight text-white')
+@hasSection('verre')
+    @php($lien = 'block py-2 md:py-0 text-slate-600 hover:text-indigo-600 font-medium transition-colors')
+    @php($nav = 'sticky top-0 z-30 border-b border-white/60 bg-white/40 backdrop-blur-xl backdrop-saturate-150 shadow-[0_4px_30px_rgba(31,38,135,0.08)]')
+    @php($marque = 'text-xl font-bold tracking-tight text-slate-900')
 @else
     @php($lien = 'block py-2 md:py-0 text-gray-700 hover:text-blue-600 font-semibold')
     @php($nav = 'bg-white shadow')
@@ -13,11 +13,11 @@
         <details class="group md:hidden">
             <summary class="flex items-center justify-between cursor-pointer list-none">
                 <a href="{{ url('/') }}" class="{{ $marque }}">e-CV</a>
-                <span class="rounded border px-3 py-1 text-sm font-semibold @hasSection('sombre') border-white/15 text-zinc-300 @else text-gray-700 @endif">
+                <span class="rounded border px-3 py-1 text-sm font-semibold @hasSection('verre') border-white/70 bg-white/40 text-slate-700 @else text-gray-700 @endif">
                     <span class="group-open:hidden">Menu</span><span class="hidden group-open:inline">Fermer</span>
                 </span>
             </summary>
-            <div class="mt-3 border-t pt-2 text-sm @hasSection('sombre') border-white/10 @endif">
+            <div class="mt-3 border-t pt-2 text-sm @hasSection('verre') border-white/60 @endif">
                 @include('layouts.nav-liens')
             </div>
         </details>

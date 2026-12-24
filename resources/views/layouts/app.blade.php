@@ -23,7 +23,7 @@
         @yield('content')
     </div>
 
-    <footer class="container mx-auto px-4 pb-8 text-sm @hasSection('sombre') text-zinc-500 @else text-gray-500 @endif">
+    <footer class="container mx-auto px-4 pb-8 text-sm @hasSection('verre') text-slate-500 @else text-gray-500 @endif">
         e-CV · Techné, Ouagadougou ·
         <a href="{{ route('donnees') }}" class="hover:underline">Données personnelles</a>
     </footer>
