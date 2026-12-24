@@ -35,7 +35,10 @@ class PlanSoutenance
     /** Le contenu lu dans le mémoire : introduction, chapitres, conclusion. */
     private array $blocs = [];
 
-    public function __construct(private readonly Memoire $memoire)
+    /**
+     * @param  array{duree?: int, consignes?: string, rapport_exemple?: string}  $options
+     */
+    public function __construct(private readonly Memoire $memoire, private readonly array $options = [])
     {
         $this->memoire->loadMissing('parties');
         $this->blocs = $this->lireMemoire();
@@ -90,7 +93,7 @@ class PlanSoutenance
      */
     public function avecIa(): array
     {
-        $reponse = Claude::ecrire($this->consigneSysteme(), $this->consigneMemoire(), 8000);
+        $reponse = Claude::ecrire($this->consigneSysteme(), $this->consigneMemoire().$this->consignesEnPlus(), 9000, 180);
         $json = $this->extraireJson($reponse);
         $proposees = $json['diapositives'] ?? null;
 
@@ -360,20 +363,171 @@ class PlanSoutenance
 
     private function consigneSysteme(): string
     {
-        return <<<'TXT'
-Tu prépares la présentation de soutenance d'un mémoire universitaire (Burkina Faso), à partir du texte du mémoire.
+        [$min, $max] = $this->nombreDiapositives();
 
-Règles absolues :
+        return <<<TXT
+Tu prépares la présentation de soutenance d'un mémoire universitaire (Burkina Faso), à partir du texte du mémoire de l'étudiant.
+
+Fond :
 - N'utilise que le contenu du mémoire : aucun chiffre, résultat, auteur ou citation qui n'y figure pas.
-- 12 à 18 diapositives de contenu pour une soutenance de 15 à 20 minutes.
+- {$min} à {$max} diapositives de contenu pour une soutenance d'environ {$this->duree()} minutes.
 - Ordre : introduction (contexte, problématique, objectifs, hypothèses), puis chaque chapitre (une diapositive de type "section" pour l'ouvrir, puis ses diapositives de contenu), puis la conclusion (résultats clés, recommandations, perspectives).
-- Chaque diapositive de contenu : un titre court (8 mots maximum), 3 à 5 puces de 12 mots maximum, sans phrase complète.
-- Les notes contiennent le texte que l'étudiant dit pendant la diapositive, en phrases simples (60 à 150 mots).
+- Chaque diapositive de contenu : un titre court, 2 à 5 puces sans phrase complète. Fais varier le nombre de puces d'une diapositive à l'autre.
 - "partie" vaut "introduction", "conclusion" ou le numéro du chapitre (1, 2, 3…).
+
+{$this->regleStyle()}
 
 Réponds uniquement avec du JSON valide, sans texte autour :
 {"diapositives": [{"type": "contenu" | "section", "partie": "introduction" | 1 | "conclusion", "titre": "…", "puces": ["…"], "notes": "…"}]}
 TXT;
+    }
+
+    /**
+     * Règles pour un texte qui sonne comme l'étudiant et non comme une machine,
+     * avec une manière d'écrire tirée au hasard pour que deux soutenances diffèrent.
+     */
+    private function regleStyle(): string
+    {
+        $titres = [
+            'Titres sous forme de courtes affirmations qui disent ce que la diapositive montre (ex. « Les PME dépendent du carburant »).',
+            'Titres nominaux, sobres et académiques (ex. « Dépendance des PME au carburant »).',
+            'Titres mêlant quelques questions de recherche et des titres nominaux, sans excès de questions.',
+            'Titres courts reprenant les mots exacts des intitulés du mémoire quand ils sont clairs.',
+        ];
+        $puces = [
+            'Puces très brèves (3 à 7 mots), comme des mots-clés.',
+            'Puces de longueur moyenne (6 à 12 mots).',
+            'Puces de longueur variable : certaines très courtes, d\'autres plus explicatives.',
+        ];
+        $notes = [
+            'Notes au « nous » de modestie, ton posé, phrases courtes.',
+            'Notes au « je », ton direct et simple, comme on parle à un jury.',
+            'Notes alternant « nous » et tournures impersonnelles, ton sobre.',
+        ];
+
+        return 'Style (important) :'
+            ."\n- ".$titres[array_rand($titres)]
+            ."\n- ".$puces[array_rand($puces)]
+            ."\n- ".$notes[array_rand($notes)]
+            ."\n- Écris comme un étudiant burkinabè qui présente son propre travail : vocabulaire du mémoire, termes de sa discipline, exemples et noms de son terrain."
+            ."\n- Interdits : emojis, tiret long (—), points d'exclamation, formules creuses (« plongeons », « au cœur de », « crucial », « essentiel », « il est important de noter », « en somme », « véritable levier », « révolutionnaire », « dans un monde où »), triades systématiques, titres avec deux-points accrocheurs, conclusions grandiloquentes."
+            ."\n- Les notes (60 à 150 mots par diapositive) sont le texte que l'étudiant dit à l'oral : phrases simples, enchaînements naturels et variés d'une diapositive à l'autre, sans répéter le texte des puces mot pour mot."
+            ."\n- Ne commence pas toutes les notes de la même façon et ne termine pas chaque diapositive par une phrase de transition.";
+    }
+
+    private function duree(): int
+    {
+        return max(8, min(40, (int) ($this->options['duree'] ?? 15)));
+    }
+
+    /** @return array{0: int, 1: int} */
+    private function nombreDiapositives(): array
+    {
+        $d = $this->duree();
+
+        return [max(6, (int) round($d * 0.7)), max(8, (int) round($d * 1.05))];
+    }
+
+    private function consignesEnPlus(): string
+    {
+        $x = '';
+        $consignes = trim((string) ($this->options['consignes'] ?? ''));
+        if ($consignes !== '') {
+            $x .= "\n\nConsignes du secrétariat ou de l'étudiant (à respecter si elles ne contredisent pas les règles) :\n".mb_substr($consignes, 0, 1500);
+        }
+        $rapport = trim((string) ($this->options['rapport_exemple'] ?? ''));
+        if ($rapport !== '') {
+            $x .= "\n\nRapport d'un camarade, fourni comme exemple du niveau de résumé attendu (n'en reprends ni le contenu, ni les phrases, ni les noms) :\n".mb_substr($rapport, 0, 15000);
+        }
+
+        return $x;
+    }
+
+    /**
+     * Présentation construite sur le design d'un PowerPoint modèle : l'IA choisit
+     * une diapositive du modèle pour chaque nouvelle diapositive et réécrit toutes
+     * ses zones de texte avec le contenu du mémoire.
+     *
+     * @return list<array{modele: int, textes: array, notes: string, image: ?string, duree: float}>
+     *
+     * @throws IaIndisponible
+     */
+    public function avecModele(ModelePptx $modele): array
+    {
+        [$min, $max] = $this->nombreDiapositives();
+        $m = $this->memoire;
+        $figures = [];
+        foreach ($this->blocs as $cle => $bloc) {
+            foreach (array_slice($bloc['figures'], 0, 2) as $i => $f) {
+                $figures[$cle.'#'.$i] = $f;
+            }
+        }
+        $listeFigures = $figures
+            ? implode("\n", array_map(fn ($id, $f) => '- '.$id.' : '.($f['legende'] ?: 'figure sans légende'), array_keys($figures), $figures))
+            : '(aucune)';
+        $couverture = $this->couverture();
+        $direction = implode(' ; ', array_map(fn ($d) => $d[0].' : '.$d[1], $couverture['direction']));
+        $modeleTexte = $modele->description();
+        $nbModele = $modele->nombre();
+
+        $systeme = <<<TXT
+Tu prépares la présentation de soutenance d'un mémoire universitaire (Burkina Faso). L'étudiant fournit le PowerPoint d'un camarade comme modèle : il faut garder son design et sa façon de présenter, mais tout le texte doit venir du nouveau mémoire.
+
+Le modèle est décrit diapositive par diapositive : chaque zone de texte a un identifiant (z1, z2… pour les formes, t1, t2… pour les cellules de tableau), son nombre de paragraphes, sa longueur et son texte actuel.
+
+Comment faire :
+- Choisis pour chaque nouvelle diapositive le numéro de la diapositive du modèle dont la mise en page convient (couverture, plan, ouverture de partie, diapositive à trois colonnes, tableau, schéma, figure, remerciements…). Tu peux réutiliser une même diapositive du modèle plusieurs fois et en laisser de côté.
+- Donne un nouveau texte pour CHAQUE zone listée de la diapositive choisie. Une chaîne = un paragraphe ; une liste = plusieurs paragraphes (même rôle que les paragraphes d'origine : titre de carte puis puces, etc.). Chaîne vide = la zone est retirée.
+- Respecte la longueur d'origine de chaque zone (pas plus de 120 % du nombre de caractères indiqué), sinon le texte débordera.
+- Les intitulés fixes (« THÈME », « Présenté par », « Sous la direction de », « Plan », « Merci de votre attention »…) peuvent être gardés tels quels. Les noms de l'établissement sont à adapter à ceux du nouveau mémoire.
+- N'écris jamais le nom du camarade, son thème, ses données, ses auteurs ou ses phrases : la présentation doit être entièrement celle du nouvel étudiant.
+- {$min} à {$max} diapositives au total pour environ {$this->duree()} minutes, dans l'ordre : couverture, plan, introduction, chapitres, conclusion, remerciements.
+- "figure" : identifiant d'une figure du nouveau mémoire à placer à la place de l'image de la diapositive modèle, ou null.
+- N'utilise que le contenu du mémoire : aucun chiffre, résultat, auteur ou citation qui n'y figure pas.
+
+{$this->regleStyle()}
+
+Réponds uniquement avec du JSON valide, sans texte autour :
+{"diapositives": [{"modele": 3, "textes": {"z1": "…", "z2": ["…", "…"], "t1": "…"}, "figure": null, "notes": "…"}]}
+TXT;
+
+        $consigne = "## Nouveau mémoire\nAuteur : {$m->auteur}\nThème : {$m->titre}\n"
+            .($m->sous_titre ? "Sous-titre : {$m->sous_titre}\n" : '')
+            ."Diplôme : {$m->diplome}\nÉtablissement : {$couverture['etablissement']}\nDirection : {$direction}\n"
+            .($couverture['bas'] ? "Date / année : {$couverture['bas']}\n" : '')
+            ."Figures disponibles :\n{$listeFigures}\n\n"
+            .$this->consigneMemoire()
+            ."\n\n## PowerPoint modèle ({$nbModele} diapositives)\n".$modeleTexte
+            .$this->consignesEnPlus();
+
+        $json = $this->extraireJson(Claude::ecrire($systeme, $consigne, 16000, 300));
+        $proposees = $json['diapositives'] ?? null;
+        if (! is_array($proposees) || count($proposees) < 4) {
+            throw new IaIndisponible('Le plan proposé par l\'IA est incomplet.');
+        }
+
+        $diapos = [];
+        foreach (array_slice($proposees, 0, 40) as $p) {
+            $numero = (int) ($p['modele'] ?? 0);
+            if (! is_array($p) || $numero < 1 || $numero > $nbModele) {
+                continue;
+            }
+            $permises = array_flip($modele->zonesModifiables($numero));
+            $textes = array_intersect_key(is_array($p['textes'] ?? null) ? $p['textes'] : [], $permises);
+            $notes = trim((string) ($p['notes'] ?? ''));
+            $diapos[] = [
+                'modele' => $numero,
+                'textes' => $textes,
+                'notes' => $notes,
+                'image' => isset($p['figure'], $figures[$p['figure']]) ? $figures[$p['figure']]['chemin'] : null,
+                'duree' => $notes !== '' ? round(min(2.5, max(0.5, str_word_count($notes) / self::MOTS_PAR_MINUTE)) * 2) / 2 : 1,
+            ];
+        }
+        if (count($diapos) < 4) {
+            throw new IaIndisponible('Le plan proposé par l\'IA ne correspond pas au modèle.');
+        }
+
+        return $diapos;
     }
 
     private function consigneMemoire(): string

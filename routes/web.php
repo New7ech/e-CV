@@ -16,6 +16,7 @@ use App\Http\Controllers\FicheController;
 use App\Http\Controllers\LetterController;
 use App\Http\Controllers\MemoireBibliographieController;
 use App\Http\Controllers\MemoireController;
+use App\Http\Controllers\SoutenanceController;
 use App\Http\Controllers\MemoireRedactionController;
 use App\Http\Controllers\ModeleController;
 use App\Http\Controllers\PaiementController;
@@ -104,7 +105,8 @@ Route::middleware('auth')->group(function () {
     Route::put('/memoire/{memoire}', [MemoireController::class, 'update'])->name('memoire.update');
     Route::get('/memoire/{memoire}/word', [MemoireController::class, 'word'])->name('memoire.word');
     Route::get('/memoire/{memoire}/pdf', [MemoireController::class, 'pdf'])->name('memoire.pdf');
-    Route::get('/memoire/{memoire}/soutenance', [MemoireController::class, 'soutenance'])->name('memoire.soutenance')->middleware('throttle:10,1');
+    Route::get('/memoire/{memoire}/soutenance', [SoutenanceController::class, 'create'])->name('memoire.soutenance');
+    Route::post('/memoire/{memoire}/soutenance', [SoutenanceController::class, 'generer'])->name('memoire.soutenance.generer')->middleware('throttle:10,1');
 
     Route::controller(MemoireBibliographieController::class)->prefix('/memoire/{memoire}/bibliographie')->name('memoire.')->scopeBindings()->group(function () {
         Route::get('/', 'index')->name('bibliographie');
