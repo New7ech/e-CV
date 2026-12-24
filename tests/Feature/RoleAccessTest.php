@@ -118,7 +118,7 @@ class RoleAccessTest extends TestCase
         User::factory()->client()->create(['name' => 'Awa Kaboré']);
         Client::create(['nom' => 'Issa Zongo', 'telephone' => '76112233']);
 
-        $this->actingAs($agent)->get('/dashboard')->assertRedirect(route('clients.index'));
+        $this->actingAs($agent)->get('/dashboard')->assertOk()->assertSee('Tableau de bord');
 
         $this->actingAs($agent)->get('/clients')
             ->assertOk()

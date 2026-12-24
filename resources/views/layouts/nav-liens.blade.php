@@ -1,5 +1,6 @@
 @auth
     @if (auth()->user()->isStaff())
+        <a href="{{ route('dashboard') }}" class="{{ $lien }}">Tableau de bord</a>
         <a href="{{ route('clients.index') }}" class="{{ $lien }}">Clients</a>
         <a href="{{ route('clients.create') }}" class="{{ $lien }}">Nouveau client</a>
         <a href="{{ route('demandes.index') }}" class="{{ $lien }}">Demandes</a>
