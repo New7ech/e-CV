@@ -2,16 +2,20 @@
 
 namespace App\Soutenance;
 
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use RuntimeException;
 use ZipArchive;
 
 /**
- * Écrit le fichier PowerPoint (.pptx) de la soutenance à partir du plan
- * (PlanSoutenance), sans bibliothèque externe : on part d'un gabarit vide
- * (thème bleu nuit et or, polices Cambria/Calibri) et on y ajoute une
- * diapositive XML par élément du plan, avec ses notes pour l'orateur.
+ * Écrit le PowerPoint de soutenance « à partir de zéro » (sans modèle), sans
+ * bibliothèque externe : une diapositive XML par élément du plan, avec ses notes.
  *
- * Format 16:9 (33,867 × 19,05 cm). Les mesures sont en pouces puis converties en EMU.
+ * Pour que deux soutenances ne se ressemblent pas, chaque génération tire au
+ * hasard un design : couleurs, polices, mise en page de la couverture, des
+ * chapitres et des diapositives de contenu, forme des pastilles, transition.
+ *
+ * Format 16:9 (33,867 × 19,05 cm). Mesures en pouces, converties en EMU.
  */
 class SoutenancePptx
 {
@@ -21,21 +25,36 @@ class SoutenancePptx
 
     private const HAUTEUR = 7.5;
 
-    private const NUIT = '14213D';
-
-    private const OR = 'C9A227';
-
-    private const ARDOISE = '3D5A80';
-
-    private const GRIS = '5C6B7A';
-
-    private const PALE = 'EEF1F6';
-
     private const GABARIT = 'resources/pptx/gabarit-soutenance.pptx';
+
+    /** [fond sombre, accent, teinte pâle, texte clair secondaire] */
+    private const PALETTES = [
+        ['14213D', 'C9A227', 'EEF1F6', 'C9D1DE'],
+        ['1F4D3A', 'D4A24C', 'EDF3EE', 'C5D6CB'],
+        ['6D1F2E', 'D08C3B', 'F6EEEF', 'E3C9CD'],
+        ['0F4C5C', 'E36F4C', 'EAF3F5', 'BFD7DD'],
+        ['2E3440', 'E07A1F', 'EFF1F4', 'C8CDD6'],
+        ['2B2D6E', '2BB3A3', 'EEEEF8', 'C9CAE6'],
+        ['4A3426', '6E9C3F', 'F3EFEA', 'DCCFC4'],
+        ['133B5C', 'E8B04B', 'EAF0F6', 'BCCCDC'],
+    ];
+
+    /** [police des titres, police du texte] */
+    private const POLICES = [
+        ['Cambria', 'Calibri'],
+        ['Georgia', 'Arial'],
+        ['Century Schoolbook', 'Calibri'],
+        ['Bookman Old Style', 'Arial'],
+        ['Times New Roman', 'Calibri'],
+        ['Calibri', 'Calibri'],
+        ['Arial', 'Arial'],
+    ];
+
+    private array $s;
 
     private int $idForme = 2;
 
-    /** @var array<string, string> fichiers à ajouter au paquet */
+    /** @var array<string, string> */
     private array $fichiers = [];
 
     private int $numeroMedia = 0;
@@ -43,48 +62,64 @@ class SoutenancePptx
     public function __construct(
         private readonly array $diapos,
         private readonly string $pied = '',
-    ) {}
+        ?int $graine = null,
+        private readonly string $auteur = '',
+    ) {
+        $hasard = new Randomizer(new Mt19937($graine ?? random_int(1, PHP_INT_MAX)));
+        $choisir = fn (array $liste) => $liste[$hasard->getInt(0, count($liste) - 1)];
+        [$sombre, $accent, $pale, $doux] = $choisir(self::PALETTES);
+        [$titre, $corps] = $choisir(self::POLICES);
+
+        $this->s = [
+            'sombre' => $sombre, 'accent' => $accent, 'pale' => $pale, 'doux' => $doux,
+            'texte' => '1E2228', 'gris' => '5E6670',
+            'titre' => $titre, 'corps' => $corps,
+            'couverture' => $choisir(['cadre', 'bande', 'haut']),
+            'contenu' => $choisir(['cartes', 'liste', 'colonne']),
+            'section' => $choisir(['numero', 'centre', 'moitie']),
+            'pastille' => $choisir(['ellipse', 'roundRect', 'rect']),
+            'transition' => $choisir(['fade', 'push', 'wipe', 'aucune']),
+            'majuscules' => $hasard->getInt(0, 1) === 1,
+        ];
+    }
+
+    /** Le design tiré pour cette génération (utile aux tests). */
+    public function style(): array
+    {
+        return $this->s;
+    }
 
     public function enregistrer(string $chemin): string
     {
-        $gabarit = base_path(self::GABARIT);
         $source = new ZipArchive;
-        if ($source->open($gabarit) !== true) {
+        if ($source->open(base_path(self::GABARIT)) !== true) {
             throw new RuntimeException('Gabarit PowerPoint introuvable.');
         }
-
         $parts = [];
         for ($i = 0; $i < $source->numFiles; $i++) {
             $nom = $source->getNameIndex($i);
-            if (preg_match('#^ppt/(slides|notesSlides)/#', $nom)) {
-                continue;
+            if (! preg_match('#^ppt/(slides|notesSlides)/#', $nom)) {
+                $parts[$nom] = $source->getFromIndex($i);
             }
-            $parts[$nom] = $source->getFromIndex($i);
         }
         $source->close();
 
         $total = count($this->diapos);
-        $idsDiapos = '';
-        $relsPres = '';
-        $types = '';
-
+        $idsDiapos = $relsPres = $types = '';
         foreach (array_values($this->diapos) as $i => $diapo) {
             $n = $i + 1;
             $this->idForme = 2;
             $relsDiapo = [];
-            $xml = $this->diapositive($diapo, $n, $total, $relsDiapo);
-
-            $parts["ppt/slides/slide{$n}.xml"] = $xml;
+            $parts["ppt/slides/slide{$n}.xml"] = $this->diapositive($diapo, $n, $total, $relsDiapo);
             $parts["ppt/slides/_rels/slide{$n}.xml.rels"] = $this->rels(array_merge([
                 ['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'],
                 ['rId2', 'notesSlide', "../notesSlides/notesSlide{$n}.xml"],
             ], $relsDiapo));
-            $parts["ppt/notesSlides/notesSlide{$n}.xml"] = $this->notes($diapo, $n);
+            $parts["ppt/notesSlides/notesSlide{$n}.xml"] = NotesXml::diapositive((string) ($diapo['notes'] ?? ''), (float) ($diapo['duree'] ?? 1));
             $parts["ppt/notesSlides/_rels/notesSlide{$n}.xml.rels"] = $this->rels([
                 ['rId1', 'notesMaster', '../notesMasters/notesMaster1.xml'],
                 ['rId2', 'slide', "../slides/slide{$n}.xml"],
             ]);
-
             $idsDiapos .= '<p:sldId id="'.(255 + $n).'" r:id="rIdS'.$n.'"/>';
             $relsPres .= '<Relationship Id="rIdS'.$n.'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide'.$n.'.xml"/>';
             $types .= '<Override PartName="/ppt/slides/slide'.$n.'.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>'
@@ -92,38 +127,17 @@ class SoutenancePptx
         }
 
         $parts['ppt/presentation.xml'] = preg_replace('#<p:sldIdLst>.*?</p:sldIdLst>#s', '<p:sldIdLst>'.$idsDiapos.'</p:sldIdLst>', $parts['ppt/presentation.xml']);
-        $parts['ppt/_rels/presentation.xml.rels'] = str_replace(
-            '</Relationships>',
-            $relsPres.'</Relationships>',
-            preg_replace('#<Relationship Id="[^"]+" Type="[^"]+/slide" Target="slides/slide1\.xml"/>#', '', $parts['ppt/_rels/presentation.xml.rels']),
-        );
-        $parts['[Content_Types].xml'] = str_replace(
-            '</Types>',
-            $types.'</Types>',
-            preg_replace('#<Override PartName="/ppt/(slides/slide1|notesSlides/notesSlide1)\.xml"[^>]*/>#', '', $parts['[Content_Types].xml']),
-        );
-        $parts['docProps/app.xml'] = preg_replace('#<Slides>\d+</Slides>#', '<Slides>'.$total.'</Slides>', $parts['docProps/app.xml']);
-        $parts['docProps/app.xml'] = preg_replace('#<Notes>\d+</Notes>#', '<Notes>'.$total.'</Notes>', $parts['docProps/app.xml']);
-        $parts['docProps/core.xml'] = preg_replace('#<dc:title>.*?</dc:title>#s', '<dc:title>'.$this->e($this->pied ?: 'Soutenance').'</dc:title>', $parts['docProps/core.xml']);
+        $parts['ppt/_rels/presentation.xml.rels'] = str_replace('</Relationships>', $relsPres.'</Relationships>',
+            preg_replace('#<Relationship Id="[^"]+" Type="[^"]+/slide" Target="slides/slide1\.xml"/>#', '', $parts['ppt/_rels/presentation.xml.rels']));
+        $parts['[Content_Types].xml'] = str_replace('</Types>', $types.'</Types>',
+            preg_replace('#<Override PartName="/ppt/(slides/slide1|notesSlides/notesSlide1)\.xml"[^>]*/>#', '', $parts['[Content_Types].xml']));
+        Proprietes::ecrire($parts, $this->auteur, $this->pied ?: 'Soutenance', $total);
 
         foreach ($this->fichiers as $nom => $contenu) {
             $parts[$nom] = $contenu;
         }
 
-        @unlink($chemin);
-        $zip = new ZipArchive;
-        if ($zip->open($chemin, ZipArchive::CREATE) !== true) {
-            throw new RuntimeException('Impossible d\'écrire le fichier PowerPoint.');
-        }
-        // [Content_Types].xml en premier, comme PowerPoint l'attend.
-        $zip->addFromString('[Content_Types].xml', $parts['[Content_Types].xml']);
-        unset($parts['[Content_Types].xml']);
-        foreach ($parts as $nom => $contenu) {
-            $zip->addFromString($nom, $contenu);
-        }
-        $zip->close();
-
-        return $chemin;
+        return Paquet::ecrire($parts, $chemin);
     }
 
     public function saveTemporary(): string
@@ -135,6 +149,8 @@ class SoutenancePptx
 
     private function diapositive(array $d, int $n, int $total, array &$rels): string
     {
+        $sombre = in_array($d['type'], ['couverture', 'merci'], true) && $this->s['couverture'] !== 'bande'
+            || $d['type'] === 'section' && $this->s['section'] !== 'centre';
         $formes = match ($d['type']) {
             'couverture' => $this->couverture($d),
             'plan' => $this->plan($d, $n, $total),
@@ -143,7 +159,13 @@ class SoutenancePptx
             'merci' => $this->merci($d),
             default => $this->contenu($d, $n, $total),
         };
-        $fond = in_array($d['type'], ['couverture', 'section', 'merci'], true) ? self::NUIT : 'FFFFFF';
+        $fond = $sombre ? $this->s['sombre'] : 'FFFFFF';
+        $transition = match ($this->s['transition']) {
+            'fade' => '<p:transition spd="med"><p:fade/></p:transition>',
+            'push' => '<p:transition spd="med"><p:push dir="u"/></p:transition>',
+            'wipe' => '<p:transition spd="med"><p:wipe dir="r"/></p:transition>',
+            default => '',
+        };
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
@@ -152,43 +174,100 @@ class SoutenancePptx
             .'<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
             .'<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
             .$formes
-            .'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>';
+            .'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>'.$transition.'</p:sld>';
     }
 
     private function couverture(array $d): string
     {
-        $x = '';
-        // Cadre or discret autour du contenu.
-        $x .= $this->forme('Cadre', 0.45, 0.4, self::LARGEUR - 0.9, self::HAUTEUR - 0.8, null, self::OR, 1.25);
-        if (! empty($d['etablissement'])) {
-            $x .= $this->texte('Établissement', 0.9, 0.75, self::LARGEUR - 1.8, 0.5, [[$this->run(mb_strtoupper($d['etablissement']), 12, 'D9DEE8', espacement: 100)]], 'ctr');
-        }
-        if (! empty($d['diplome'])) {
-            $x .= $this->texte('Diplôme', 0.9, 1.3, self::LARGEUR - 1.8, 0.45, [[$this->run($d['diplome'], 14, self::OR, italique: true)]], 'ctr');
-        }
+        $s = $this->s;
         $titre = (string) $d['titre'];
-        $taille = $this->taille($titre, [[90, 34], [150, 30], [230, 26], [320, 22]], 20);
-        $paragraphes = [[$this->run($titre, $taille, 'FFFFFF', gras: true, police: '+mj-lt')]];
-        if (! empty($d['sous_titre'])) {
-            $paragraphes[] = [$this->run($d['sous_titre'], 18, 'D9DEE8', italique: true)];
-        }
-        $x .= $this->texte('Thème', 1.2, 1.95, self::LARGEUR - 2.4, 2.35, $paragraphes, 'ctr', ancre: 'ctr', espaceApres: 8);
-        $x .= $this->forme('Séparateur', self::LARGEUR / 2 - 0.6, 4.45, 1.2, 0.06, self::OR);
-
-        $x .= $this->texte('Auteur', 1.2, 4.7, 5.4, 1.0, [
-            [$this->run('Présenté par', 12, self::OR)],
-            [$this->run((string) $d['auteur'], 18, 'FFFFFF', gras: true)],
-        ], 'l');
         $direction = [];
         foreach ($d['direction'] ?? [] as [$libelle, $nom]) {
-            $direction[] = [$this->run($libelle, 12, self::OR)];
-            $direction[] = [$this->run($nom, 16, 'FFFFFF')];
+            $direction[] = [$libelle, $nom];
         }
-        if ($direction) {
-            $x .= $this->texte('Direction', 6.7, 4.7, 5.4, 1.4, $direction, 'r');
+
+        if ($s['couverture'] === 'bande') {
+            // Fond blanc, bande sombre à gauche avec l'établissement ; thème à droite.
+            $x = $this->forme('Bande', 0, 0, 4.6, self::HAUTEUR, $s['sombre']);
+            $gauche = [];
+            if (! empty($d['etablissement'])) {
+                $gauche[] = [$this->run($d['etablissement'], 14, 'FFFFFF', gras: true)];
+            }
+            if (! empty($d['diplome'])) {
+                $gauche[] = [$this->run($d['diplome'], 13, $s['accent'], italique: true)];
+            }
+            $x .= $this->texte('Établissement', 0.5, 0.7, 3.6, 3.0, $gauche, 'l', espaceApres: 10);
+            if (! empty($d['bas'])) {
+                $x .= $this->texte('Date', 0.5, 6.2, 3.6, 0.8, [[$this->run($d['bas'], 11, $s['doux'])]], 'l', ancre: 'b');
+            }
+            $paragraphes = [[$this->run($titre, $this->taille($titre, [[90, 32], [150, 28], [230, 24]], 20), $s['sombre'], gras: true, police: $s['titre'])]];
+            if (! empty($d['sous_titre'])) {
+                $paragraphes[] = [$this->run($d['sous_titre'], 17, $s['gris'], italique: true)];
+            }
+            $x .= $this->texte('Thème', 5.2, 0.9, 7.4, 3.4, $paragraphes, 'l', ancre: 'b', espaceApres: 8);
+            $x .= $this->forme('Repère', 5.3, 4.55, 1.0, 0.07, $s['accent']);
+            $x .= $this->texte('Auteur', 5.2, 4.85, 3.5, 1.2, [[$this->run('Présenté par', 12, $s['accent'], gras: true)], [$this->run((string) $d['auteur'], 17, $s['texte'], gras: true)]], 'l');
+            $lignes = [];
+            foreach ($direction as [$libelle, $nom]) {
+                $lignes[] = [$this->run($libelle, 12, $s['accent'], gras: true)];
+                $lignes[] = [$this->run($nom, 14, $s['texte'])];
+            }
+
+            return $x.($lignes ? $this->texte('Direction', 8.8, 4.85, 3.9, 2.0, $lignes, 'l') : '');
+        }
+
+        if ($s['couverture'] === 'haut') {
+            // Fond sombre, thème en haut à gauche, bloc clair en bas avec auteur et direction.
+            $x = '';
+            $haut = [];
+            if (! empty($d['etablissement'])) {
+                $haut[] = [$this->run($this->maj($d['etablissement']), 12, $s['doux'], espacement: 80)];
+            }
+            $x .= $this->texte('Établissement', 0.8, 0.55, 11.7, 0.6, $haut, 'l');
+            $paragraphes = [[$this->run($titre, $this->taille($titre, [[90, 34], [150, 30], [230, 26]], 22), 'FFFFFF', gras: true, police: $s['titre'])]];
+            if (! empty($d['diplome'])) {
+                $paragraphes[] = [$this->run($d['diplome'], 15, $s['accent'], italique: true)];
+            }
+            $x .= $this->texte('Thème', 0.8, 1.2, 11.2, 3.0, $paragraphes, 'l', ancre: 'ctr', espaceApres: 10);
+            $x .= $this->forme('Bloc', 0, 4.6, self::LARGEUR, 2.9, 'FFFFFF');
+            $x .= $this->texte('Auteur', 0.8, 4.95, 4.4, 1.2, [[$this->run('Présenté par', 12, $s['accent'], gras: true)], [$this->run((string) $d['auteur'], 18, $s['sombre'], gras: true)]], 'l');
+            $col = 5.4;
+            foreach (array_slice($direction, 0, 2) as [$libelle, $nom]) {
+                $x .= $this->texte($libelle, $col, 4.95, 3.6, 1.4, [[$this->run($libelle, 12, $s['accent'], gras: true)], [$this->run($nom, 14, $s['texte'])]], 'l');
+                $col += 3.8;
+            }
+            if (! empty($d['bas'])) {
+                $x .= $this->texte('Date', 0.8, 6.6, 11.7, 0.45, [[$this->run($d['bas'], 12, $s['gris'])]], 'l');
+            }
+
+            return $x;
+        }
+
+        // « cadre » : fond sombre, tout centré dans un fin cadre.
+        $x = $this->forme('Cadre', 0.45, 0.4, self::LARGEUR - 0.9, self::HAUTEUR - 0.8, null, $s['accent'], 1.25);
+        if (! empty($d['etablissement'])) {
+            $x .= $this->texte('Établissement', 0.9, 0.75, self::LARGEUR - 1.8, 0.5, [[$this->run($this->maj($d['etablissement']), 12, $s['doux'], espacement: 100)]], 'ctr');
+        }
+        if (! empty($d['diplome'])) {
+            $x .= $this->texte('Diplôme', 0.9, 1.3, self::LARGEUR - 1.8, 0.45, [[$this->run($d['diplome'], 14, $s['accent'], italique: true)]], 'ctr');
+        }
+        $paragraphes = [[$this->run($titre, $this->taille($titre, [[90, 34], [150, 30], [230, 26], [320, 22]], 20), 'FFFFFF', gras: true, police: $s['titre'])]];
+        if (! empty($d['sous_titre'])) {
+            $paragraphes[] = [$this->run($d['sous_titre'], 18, $s['doux'], italique: true)];
+        }
+        $x .= $this->texte('Thème', 1.2, 1.95, self::LARGEUR - 2.4, 2.35, $paragraphes, 'ctr', ancre: 'ctr', espaceApres: 8);
+        $x .= $this->forme('Séparateur', self::LARGEUR / 2 - 0.6, 4.45, 1.2, 0.06, $s['accent']);
+        $x .= $this->texte('Auteur', 1.2, 4.7, 5.4, 1.0, [[$this->run('Présenté par', 12, $s['accent'])], [$this->run((string) $d['auteur'], 18, 'FFFFFF', gras: true)]], 'l');
+        $lignes = [];
+        foreach ($direction as [$libelle, $nom]) {
+            $lignes[] = [$this->run($libelle, 12, $s['accent'])];
+            $lignes[] = [$this->run($nom, 16, 'FFFFFF')];
+        }
+        if ($lignes) {
+            $x .= $this->texte('Direction', 6.7, 4.7, 5.4, 1.4, $lignes, 'r');
         }
         if (! empty($d['bas'])) {
-            $x .= $this->texte('Date', 0.9, 6.45, self::LARGEUR - 1.8, 0.4, [[$this->run($d['bas'], 12, 'B8C2D3')]], 'ctr');
+            $x .= $this->texte('Date', 0.9, 6.45, self::LARGEUR - 1.8, 0.4, [[$this->run($d['bas'], 12, $s['doux'])]], 'ctr');
         }
 
         return $x;
@@ -196,21 +275,21 @@ class SoutenancePptx
 
     private function plan(array $d, int $n, int $total): string
     {
-        $x = $this->entete('Sommaire', (string) $d['titre']);
-        $elements = $d['puces'] ?? [];
+        $s = $this->s;
+        $x = $this->entete('', (string) $d['titre']);
+        $elements = array_values($d['puces'] ?? []);
         $colonnes = count($elements) > 4 ? 2 : 1;
         $parColonne = (int) ceil(count($elements) / $colonnes);
         $largeur = $colonnes === 2 ? 5.75 : 11.4;
         $hauteur = min(1.05, 4.9 / max(1, $parColonne));
 
-        foreach (array_values($elements) as $i => $element) {
-            $col = intdiv($i, $parColonne);
-            $ligne = $i % $parColonne;
-            $gx = 0.95 + $col * 6.0;
-            $gy = 2.05 + $ligne * $hauteur;
-            $x .= $this->forme('Pastille '.($i + 1), $gx, $gy + ($hauteur - 0.62) / 2, 0.62, 0.62, self::NUIT, geometrie: 'ellipse');
-            $x .= $this->texte('Numéro '.($i + 1), $gx, $gy + ($hauteur - 0.62) / 2, 0.62, 0.62, [[$this->run(str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT), 14, self::OR, gras: true)]], 'ctr', ancre: 'ctr', marge: 0);
-            $x .= $this->texte('Partie '.($i + 1), $gx + 0.85, $gy, $largeur - 0.95, $hauteur, [[$this->run($element, $this->taille($element, [[45, 20], [80, 17]], 15), self::NUIT, gras: true)]], 'l', ancre: 'ctr');
+        foreach ($elements as $i => $element) {
+            $gx = 0.95 + intdiv($i, $parColonne) * 6.0;
+            $gy = 2.05 + ($i % $parColonne) * $hauteur;
+            $py = $gy + ($hauteur - 0.62) / 2;
+            $x .= $this->forme('Pastille '.($i + 1), $gx, $py, 0.62, 0.62, $s['sombre'], geometrie: $s['pastille']);
+            $x .= $this->texte('Numéro '.($i + 1), $gx, $py, 0.62, 0.62, [[$this->run(str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT), 14, $s['accent'], gras: true)]], 'ctr', ancre: 'ctr', marge: 0);
+            $x .= $this->texte('Partie '.($i + 1), $gx + 0.85, $gy, $largeur - 0.95, $hauteur, [[$this->run($element, $this->taille($element, [[45, 20], [80, 17]], 15), $s['sombre'], gras: true)]], 'l', ancre: 'ctr');
         }
 
         return $x.$this->pied($n, $total);
@@ -218,34 +297,89 @@ class SoutenancePptx
 
     private function section(array $d, int $n, int $total): string
     {
-        $x = $this->texte('Grand numéro', 0.9, 1.2, 4.2, 3.2, [[$this->run($d['numero'], 150, self::OR, gras: true, police: '+mj-lt')]], 'l', ancre: 'ctr', marge: 0);
-        $x .= $this->texte('Étiquette', 5.2, 2.0, 7.3, 0.5, [[$this->run(mb_strtoupper($d['etiquette']), 14, self::OR, espacement: 150)]], 'l', marge: 0);
+        $s = $this->s;
         $titre = (string) $d['titre'];
-        $x .= $this->texte('Titre du chapitre', 5.2, 2.55, 7.3, 2.6, [[$this->run($titre, $this->taille($titre, [[50, 36], [90, 30], [140, 26]], 22), 'FFFFFF', gras: true, police: '+mj-lt')]], 'l', ancre: 't', marge: 0);
 
-        return $x.$this->texte('Numéro de page', self::LARGEUR - 1.6, self::HAUTEUR - 0.6, 1.0, 0.35, [[$this->run($n.' / '.$total, 11, 'B8C2D3')]], 'r');
+        if ($s['section'] === 'centre') {
+            $x = $this->forme('Cercle', self::LARGEUR / 2 - 0.9, 1.3, 1.8, 1.8, $s['sombre'], geometrie: $s['pastille'] === 'rect' ? 'rect' : 'ellipse');
+            $x .= $this->texte('Numéro', self::LARGEUR / 2 - 0.9, 1.3, 1.8, 1.8, [[$this->run($d['numero'], 40, $s['accent'], gras: true, police: $s['titre'])]], 'ctr', ancre: 'ctr', marge: 0);
+            $x .= $this->texte('Étiquette', 1, 3.35, self::LARGEUR - 2, 0.5, [[$this->run($this->maj($d['etiquette']), 14, $s['accent'], gras: true, espacement: 120)]], 'ctr');
+            $x .= $this->texte('Titre du chapitre', 1.2, 3.9, self::LARGEUR - 2.4, 2.0, [[$this->run($titre, $this->taille($titre, [[50, 36], [90, 30], [140, 26]], 22), $s['sombre'], gras: true, police: $s['titre'])]], 'ctr');
+
+            return $x.$this->pied($n, $total, false);
+        }
+
+        if ($s['section'] === 'moitie') {
+            $x = $this->forme('Moitié', 0, 0, 4.9, self::HAUTEUR, $s['accent']);
+            $x .= $this->texte('Grand numéro', 0, 0, 4.9, self::HAUTEUR, [[$this->run($d['numero'], 130, $s['sombre'], gras: true, police: $s['titre'])]], 'ctr', ancre: 'ctr', marge: 0);
+            $x .= $this->texte('Étiquette', 5.6, 2.1, 7.0, 0.5, [[$this->run($this->maj($d['etiquette']), 14, $s['accent'], espacement: 150)]], 'l', marge: 0);
+            $x .= $this->texte('Titre du chapitre', 5.6, 2.65, 7.0, 2.6, [[$this->run($titre, $this->taille($titre, [[50, 34], [90, 28], [140, 24]], 20), 'FFFFFF', gras: true, police: $s['titre'])]], 'l', marge: 0);
+
+            return $x;
+        }
+
+        $x = $this->texte('Grand numéro', 0.9, 1.2, 4.2, 3.2, [[$this->run($d['numero'], 150, $s['accent'], gras: true, police: $s['titre'])]], 'l', ancre: 'ctr', marge: 0);
+        $x .= $this->texte('Étiquette', 5.2, 2.0, 7.3, 0.5, [[$this->run($this->maj($d['etiquette']), 14, $s['accent'], espacement: 150)]], 'l', marge: 0);
+        $x .= $this->texte('Titre du chapitre', 5.2, 2.55, 7.3, 2.6, [[$this->run($titre, $this->taille($titre, [[50, 36], [90, 30], [140, 26]], 22), 'FFFFFF', gras: true, police: $s['titre'])]], 'l', marge: 0);
+
+        return $x.$this->texte('Numéro de page', self::LARGEUR - 1.6, self::HAUTEUR - 0.6, 1.0, 0.35, [[$this->run($n.' / '.$total, 11, $s['doux'])]], 'r');
     }
 
     private function contenu(array $d, int $n, int $total): string
     {
-        $x = $this->entete((string) ($d['etiquette'] ?? ''), (string) $d['titre']);
+        $s = $this->s;
         $puces = array_values($d['puces'] ?? []);
         $longueur = array_sum(array_map('mb_strlen', $puces));
-        $taille = $this->taille(str_repeat('x', $longueur), [[260, 22], [420, 20], [600, 18]], 16);
 
-        // Une carte pâle par idée, numérotée : plus lisible qu'une liste à puces nue.
-        $hauteurDispo = 4.85;
+        if ($s['contenu'] === 'colonne') {
+            // Colonne sombre à gauche avec le titre, idées numérotées à droite.
+            $x = $this->forme('Colonne', 0, 0, 4.4, self::HAUTEUR, $s['sombre']);
+            if (! empty($d['etiquette'])) {
+                $x .= $this->texte('Étiquette', 0.55, 0.7, 3.4, 0.9, [[$this->run($this->maj(mb_substr($d['etiquette'], 0, 70)), 11, $s['accent'], gras: true, espacement: 80)]], 'l', marge: 0);
+            }
+            $titre = (string) $d['titre'];
+            $x .= $this->texte('Titre', 0.55, 1.7, 3.4, 3.8, [[$this->run($titre, $this->taille($titre, [[40, 30], [70, 26], [100, 22]], 19), 'FFFFFF', gras: true, police: $s['titre'])]], 'l', marge: 0);
+            $taille = $this->taille(str_repeat('x', $longueur), [[260, 21], [420, 19], [600, 17]], 15);
+            $y = 0.85;
+            $pas = min(1.25, 5.6 / max(1, count($puces)));
+            foreach ($puces as $i => $puce) {
+                $x .= $this->texte('Numéro '.($i + 1), 4.95, $y, 0.8, $pas, [[$this->run(str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT), 24, $s['accent'], gras: true, police: $s['titre'])]], 'l', ancre: 't', marge: 0);
+                $x .= $this->texte('Idée '.($i + 1), 5.85, $y + 0.06, 6.75, $pas, [[$this->run($puce, $taille, $s['texte'])]], 'l', ancre: 't', marge: 0);
+                $y += $pas;
+            }
+
+            return $x.$this->texte('Numéro de page', self::LARGEUR - 1.9, self::HAUTEUR - 0.55, 1.0, 0.35, [[$this->run($n.' / '.$total, 10, $s['gris'])]], 'r', marge: 0);
+        }
+
+        if ($s['contenu'] === 'liste') {
+            // Bloc de titre pâle pleine largeur, liste à repères en dessous.
+            $x = $this->forme('Bloc titre', 0, 0, self::LARGEUR, 1.85, $s['pale']);
+            $x .= $this->entete((string) ($d['etiquette'] ?? ''), (string) $d['titre'], 0.42);
+            $taille = $this->taille(str_repeat('x', $longueur), [[260, 22], [420, 20], [600, 18]], 16);
+            $y = 2.25;
+            $pas = min(1.0, 4.6 / max(1, count($puces)));
+            foreach ($puces as $i => $puce) {
+                $x .= $this->forme('Repère '.($i + 1), 1.0, $y + 0.16, 0.16, 0.16, $s['accent'], geometrie: $s['pastille']);
+                $x .= $this->texte('Idée '.($i + 1), 1.4, $y, 11.0, $pas, [[$this->run($puce, $taille, $s['texte'])]], 'l', ancre: 't', marge: 0);
+                $y += $pas;
+            }
+
+            return $x.$this->pied($n, $total);
+        }
+
+        // « cartes » : une carte pâle numérotée par idée.
+        $x = $this->entete((string) ($d['etiquette'] ?? ''), (string) $d['titre']);
+        $taille = $this->taille(str_repeat('x', $longueur), [[260, 22], [420, 20], [600, 18]], 16);
         $ecart = 0.18;
         $poids = array_map(fn ($p) => max(1, ceil(mb_strlen($p) * $taille / 18 / 78)), $puces);
-        $unite = ($hauteurDispo - $ecart * (count($puces) - 1)) / max(1, array_sum($poids));
-        $unite = min($unite, 0.9);
+        $unite = min(0.9, (4.85 - $ecart * (count($puces) - 1)) / max(1, array_sum($poids)));
         $y = 2.0;
         foreach ($puces as $i => $puce) {
             $h = $unite * $poids[$i];
-            $x .= $this->forme('Carte '.($i + 1), 0.9, $y, 11.55, $h, self::PALE, geometrie: 'roundRect', arrondi: 12000);
-            $x .= $this->forme('Pastille '.($i + 1), 1.12, $y + ($h - 0.46) / 2, 0.46, 0.46, self::OR, geometrie: 'ellipse');
-            $x .= $this->texte('Numéro '.($i + 1), 1.12, $y + ($h - 0.46) / 2, 0.46, 0.46, [[$this->run((string) ($i + 1), 13, self::NUIT, gras: true)]], 'ctr', ancre: 'ctr', marge: 0);
-            $x .= $this->texte('Idée '.($i + 1), 1.8, $y, 10.45, $h, [[$this->run($puce, $taille, '1A1A2E')]], 'l', ancre: 'ctr');
+            $x .= $this->forme('Carte '.($i + 1), 0.9, $y, 11.55, $h, $s['pale'], geometrie: 'roundRect', arrondi: 12000);
+            $x .= $this->forme('Pastille '.($i + 1), 1.12, $y + ($h - 0.46) / 2, 0.46, 0.46, $s['accent'], geometrie: $s['pastille']);
+            $x .= $this->texte('Numéro '.($i + 1), 1.12, $y + ($h - 0.46) / 2, 0.46, 0.46, [[$this->run((string) ($i + 1), 13, $s['sombre'], gras: true)]], 'ctr', ancre: 'ctr', marge: 0);
+            $x .= $this->texte('Idée '.($i + 1), 1.8, $y, 10.45, $h, [[$this->run($puce, $taille, $s['texte'])]], 'l', ancre: 'ctr');
             $y += $h + $ecart;
         }
 
@@ -260,19 +394,16 @@ class SoutenancePptx
 
         if ($infos && in_array($infos[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)) {
             $ext = $infos[2] === IMAGETYPE_PNG ? 'png' : 'jpeg';
-            $media = 'soutenance'.(++$this->numeroMedia).'.'.$ext;
+            $media = 'image-'.(++$this->numeroMedia).'.'.$ext;
             $this->fichiers['ppt/media/'.$media] = file_get_contents($chemin);
             $rid = 'rIdImg'.$this->numeroMedia;
             $rels[] = [$rid, 'image', '../media/'.$media];
-
-            $boiteL = 11.5;
-            $boiteH = 4.55;
             $ratio = $infos[0] / max(1, $infos[1]);
-            [$l, $h] = $ratio > $boiteL / $boiteH ? [$boiteL, $boiteL / $ratio] : [$boiteH * $ratio, $boiteH];
-            $x .= $this->image($rid, (self::LARGEUR - $l) / 2, 1.95 + ($boiteH - $h) / 2, $l, $h, (string) ($d['legende'] ?? ''));
+            [$l, $h] = $ratio > 11.5 / 4.55 ? [11.5, 11.5 / $ratio] : [4.55 * $ratio, 4.55];
+            $x .= $this->image($rid, (self::LARGEUR - $l) / 2, 1.95 + (4.55 - $h) / 2, $l, $h, (string) ($d['legende'] ?? ''));
         }
         if (! empty($d['legende'])) {
-            $x .= $this->texte('Légende', 0.9, 6.55, 11.55, 0.4, [[$this->run($d['legende'], 12, self::GRIS, italique: true)]], 'ctr');
+            $x .= $this->texte('Légende', 0.9, 6.55, 11.55, 0.4, [[$this->run($d['legende'], 12, $this->s['gris'], italique: true)]], 'ctr');
         }
 
         return $x.$this->pied($n, $total, false);
@@ -280,56 +411,36 @@ class SoutenancePptx
 
     private function merci(array $d): string
     {
-        $x = $this->forme('Cadre', 0.45, 0.4, self::LARGEUR - 0.9, self::HAUTEUR - 0.8, null, self::OR, 1.25);
-        $x .= $this->texte('Remerciement', 1, 2.2, self::LARGEUR - 2, 1.3, [[$this->run($d['titre'], 44, 'FFFFFF', gras: true, police: '+mj-lt')]], 'ctr', ancre: 'ctr');
-        $x .= $this->forme('Séparateur', self::LARGEUR / 2 - 0.6, 3.65, 1.2, 0.06, self::OR);
-        $x .= $this->texte('Questions', 1, 3.9, self::LARGEUR - 2, 0.6, [[$this->run($d['sous_titre'], 20, 'D9DEE8', italique: true)]], 'ctr');
+        $s = $this->s;
+        $clair = $s['couverture'] === 'bande';
+        $couleur = $clair ? $s['sombre'] : 'FFFFFF';
+        $x = $clair ? $this->forme('Bande', 0, 0, 0.35, self::HAUTEUR, $s['sombre']) : $this->forme('Cadre', 0.45, 0.4, self::LARGEUR - 0.9, self::HAUTEUR - 0.8, null, $s['accent'], 1.25);
+        $x .= $this->texte('Remerciement', 1, 2.2, self::LARGEUR - 2, 1.3, [[$this->run($d['titre'], 44, $couleur, gras: true, police: $s['titre'])]], 'ctr', ancre: 'ctr');
+        $x .= $this->forme('Séparateur', self::LARGEUR / 2 - 0.6, 3.65, 1.2, 0.06, $s['accent']);
+        $x .= $this->texte('Questions', 1, 3.9, self::LARGEUR - 2, 0.6, [[$this->run($d['sous_titre'], 20, $clair ? $s['gris'] : $s['doux'], italique: true)]], 'ctr');
 
-        return $x.$this->texte('Auteur', 1, 5.6, self::LARGEUR - 2, 0.5, [[$this->run((string) $d['auteur'], 16, self::OR, gras: true)]], 'ctr');
+        return $x.$this->texte('Auteur', 1, 5.6, self::LARGEUR - 2, 0.5, [[$this->run((string) $d['auteur'], 16, $s['accent'], gras: true)]], 'ctr');
     }
 
-    private function entete(string $etiquette, string $titre): string
+    private function entete(string $etiquette, string $titre, float $haut = 0.5): string
     {
+        $s = $this->s;
         $x = '';
         if ($etiquette !== '') {
-            $x .= $this->texte('Étiquette', 0.9, 0.5, 11.55, 0.4, [[$this->run(mb_strtoupper(mb_substr($etiquette, 0, 90)), 12, self::ARDOISE, gras: true, espacement: 100)]], 'l', marge: 0);
+            $x .= $this->texte('Étiquette', 0.9, $haut, 11.55, 0.4, [[$this->run($this->maj(mb_substr($etiquette, 0, 90)), 12, $s['accent'], gras: true, espacement: 100)]], 'l', marge: 0);
         }
 
-        return $x.$this->texte('Titre', 0.9, 0.88, 11.55, 1.0, [[$this->run($titre, $this->taille($titre, [[45, 32], [70, 28], [100, 24]], 20), self::NUIT, gras: true, police: '+mj-lt')]], 'l', ancre: 'ctr', marge: 0);
+        return $x.$this->texte('Titre', 0.9, $haut + 0.38, 11.55, 1.0, [[$this->run($titre, $this->taille($titre, [[45, 32], [70, 28], [100, 24]], 20), $s['sombre'], gras: true, police: $s['titre'])]], 'l', ancre: 'ctr', marge: 0);
     }
 
     private function pied(int $n, int $total, bool $avecTexte = true): string
     {
         $x = '';
         if ($avecTexte && $this->pied !== '') {
-            $x .= $this->texte('Pied de page', 0.9, self::HAUTEUR - 0.55, 9.5, 0.35, [[$this->run(mb_substr($this->pied, 0, 110), 10, self::GRIS)]], 'l', marge: 0);
+            $x .= $this->texte('Pied de page', 0.9, self::HAUTEUR - 0.55, 9.5, 0.35, [[$this->run(mb_substr($this->pied, 0, 110), 10, $this->s['gris'])]], 'l', marge: 0);
         }
 
-        return $x.$this->texte('Numéro de page', self::LARGEUR - 1.9, self::HAUTEUR - 0.55, 1.0, 0.35, [[$this->run($n.' / '.$total, 10, self::GRIS)]], 'r', marge: 0);
-    }
-
-    // ------------------------------------------------------------------ Notes
-
-    private function notes(array $d, int $n): string
-    {
-        $texte = trim((string) ($d['notes'] ?? ''));
-        $duree = (float) ($d['duree'] ?? 1);
-        $minutes = $duree < 1 ? (int) round($duree * 60).' s' : rtrim(rtrim(number_format($duree, 1, ',', ''), '0'), ',').' min';
-        $paragraphes = '<a:p><a:r><a:rPr lang="fr-FR" b="1"/><a:t>'.$this->e('Durée conseillée : '.$minutes).'</a:t></a:r></a:p>';
-        foreach (preg_split("/\n+/", $texte) ?: [] as $ligne) {
-            if (trim($ligne) !== '') {
-                $paragraphes .= '<a:p><a:r><a:rPr lang="fr-FR"/><a:t>'.$this->e(trim($ligne)).'</a:t></a:r></a:p>';
-            }
-        }
-
-        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            .'<p:notes xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
-            .'<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
-            .'<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
-            .'<p:sp><p:nvSpPr><p:cNvPr id="2" name="Image de la diapositive"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp>'
-            .'<p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/>'
-            .'<p:txBody><a:bodyPr/><a:lstStyle/>'.$paragraphes.'</p:txBody></p:sp>'
-            .'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>';
+        return $x.$this->texte('Numéro de page', self::LARGEUR - 1.9, self::HAUTEUR - 0.55, 1.0, 0.35, [[$this->run($n.' / '.$total, 10, $this->s['gris'])]], 'r', marge: 0);
     }
 
     // ------------------------------------------------------------------ Briques XML
@@ -346,9 +457,6 @@ class SoutenancePptx
             .'</p:spPr></p:sp>';
     }
 
-    /**
-     * @param  list<list<string>>  $paragraphes  chaque paragraphe = une liste de <a:r>
-     */
     private function texte(string $nom, float $x, float $y, float $l, float $h, array $paragraphes, string $aligne = 'l', string $ancre = 't', ?float $marge = null, int $espaceApres = 0): string
     {
         $id = $this->idForme++;
@@ -363,10 +471,12 @@ class SoutenancePptx
             .'<p:txBody><a:bodyPr wrap="square" rtlCol="0" anchor="'.$ancre.'"'.$m.'><a:normAutofit/></a:bodyPr><a:lstStyle/>'.$corps.'</p:txBody></p:sp>';
     }
 
-    private function run(string $texte, float $taille, string $couleur, bool $gras = false, bool $italique = false, string $police = '+mn-lt', int $espacement = 0): string
+    private function run(string $texte, float $taille, string $couleur, bool $gras = false, bool $italique = false, ?string $police = null, int $espacement = 0): string
     {
+        $police ??= $this->s['corps'];
+
         return '<a:r><a:rPr lang="fr-FR" sz="'.(int) round($taille * 100).'"'.($gras ? ' b="1"' : '').($italique ? ' i="1"' : '').($espacement ? ' spc="'.$espacement.'"' : '').' dirty="0">'
-            .'<a:solidFill><a:srgbClr val="'.$couleur.'"/></a:solidFill><a:latin typeface="'.$police.'"/></a:rPr>'
+            .'<a:solidFill><a:srgbClr val="'.$couleur.'"/></a:solidFill><a:latin typeface="'.$this->e($police).'"/></a:rPr>'
             .'<a:t>'.$this->e($texte).'</a:t></a:r>';
     }
 
@@ -396,9 +506,11 @@ class SoutenancePptx
         return $x.'</Relationships>';
     }
 
-    /**
-     * Taille de police selon la longueur du texte : [[longueur max, taille], …], puis $minimum.
-     */
+    private function maj(string $texte): string
+    {
+        return $this->s['majuscules'] ? mb_strtoupper($texte) : $texte;
+    }
+
     private function taille(string $texte, array $paliers, float $minimum): float
     {
         $n = mb_strlen($texte);
@@ -413,9 +525,6 @@ class SoutenancePptx
 
     private function e(string $texte): string
     {
-        // Retire les caractères de contrôle interdits en XML.
-        $texte = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', $texte) ?? '';
-
-        return htmlspecialchars($texte, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        return NotesXml::e($texte);
     }
 }

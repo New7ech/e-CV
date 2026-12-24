@@ -26,7 +26,7 @@ class Claude
     /**
      * @throws IaIndisponible si la clé manque ou si l'appel échoue.
      */
-    public static function ecrire(string $systeme, string $consigne, int $maxTokens = 2000): string
+    public static function ecrire(string $systeme, string $consigne, int $maxTokens = 2000, ?int $timeout = null): string
     {
         if (! self::disponible()) {
             throw new IaIndisponible('La rédaction par l\'IA n\'est pas configurée (clé ANTHROPIC_API_KEY absente).');
@@ -38,7 +38,7 @@ class Claude
                 'anthropic-version' => self::VERSION,
             ])
                 ->acceptJson()
-                ->timeout((int) config('services.anthropic.timeout', 90))
+                ->timeout($timeout ?? (int) config('services.anthropic.timeout', 90))
                 ->post(self::URL, [
                     'model' => config('services.anthropic.model'),
                     'max_tokens' => $maxTokens,
