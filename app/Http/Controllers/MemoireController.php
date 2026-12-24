@@ -2,12 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Ia\Claude;
+use App\Ia\IaIndisponible;
 use App\Models\Client;
 use App\Models\Demande;
 use App\Models\Historique;
 use App\Models\Memoire;
 use App\Models\Modele;
 use App\Paiement\Acces;
+use App\Soutenance\PlanSoutenance;
+use App\Soutenance\SoutenancePptx;
 use App\Support\MemoireWord;
 use App\Support\WordEnPdf;
 use App\Support\WordEnPdfException;
@@ -208,6 +212,47 @@ class MemoireController extends Controller
 
         return response()->download($path, $memoire->nomFichier(), [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ])->deleteFileAfterSend();
+    }
+
+    /**
+     * La présentation PowerPoint de la soutenance, tirée du mémoire rédigé :
+     * couverture, plan, chapitres, conclusion, remerciements, avec le texte à
+     * dire dans les notes. L'IA rédige les diapositives à partir du mémoire
+     * seul ; sans elle, les titres et premières phrases du mémoire servent.
+     */
+    public function soutenance(Memoire $memoire)
+    {
+        $this->authorize('view', $memoire);
+
+        if (! Acces::complet(request()->user(), $memoire)) {
+            return back()->with('erreur', 'La présentation de soutenance est disponible une fois le mémoire payé.');
+        }
+
+        $memoire->load('modele', 'parties');
+        if (! $memoire->parties->contains(fn ($p) => in_array($p->type, ['introduction', 'chapitre', 'conclusion'], true) && ! $p->estVide())) {
+            return back()->with('erreur', 'Rédigez ou importez d\'abord le mémoire : la présentation est tirée de son contenu.');
+        }
+
+        @set_time_limit(180);
+        $plan = new PlanSoutenance($memoire);
+        $avecIa = false;
+        if (Claude::disponible()) {
+            try {
+                $diapos = $plan->avecIa();
+                $avecIa = true;
+            } catch (IaIndisponible $e) {
+                report($e);
+            }
+        }
+        $diapos ??= $plan->sansIa();
+
+        $path = (new SoutenancePptx($diapos, trim($memoire->auteur.' · '.$memoire->titre, ' ·')))->saveTemporary();
+        $nom = 'soutenance-'.(\Illuminate\Support\Str::slug($memoire->auteur) ?: 'memoire').'.pptx';
+
+        return response()->download($path, $nom, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            'X-Soutenance-Ia' => $avecIa ? 'oui' : 'non',
         ])->deleteFileAfterSend();
     }
 

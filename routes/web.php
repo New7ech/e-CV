@@ -104,6 +104,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/memoire/{memoire}', [MemoireController::class, 'update'])->name('memoire.update');
     Route::get('/memoire/{memoire}/word', [MemoireController::class, 'word'])->name('memoire.word');
     Route::get('/memoire/{memoire}/pdf', [MemoireController::class, 'pdf'])->name('memoire.pdf');
+    Route::get('/memoire/{memoire}/soutenance', [MemoireController::class, 'soutenance'])->name('memoire.soutenance')->middleware('throttle:10,1');
 
     Route::controller(MemoireBibliographieController::class)->prefix('/memoire/{memoire}/bibliographie')->name('memoire.')->scopeBindings()->group(function () {
         Route::get('/', 'index')->name('bibliographie');
